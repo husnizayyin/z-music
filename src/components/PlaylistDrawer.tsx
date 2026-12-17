@@ -21,7 +21,7 @@ interface PlaylistDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   t: TranslationDict;
-  activeTrack: ActiveTrack;
+  activeTrack: ActiveTrack | null;
   isPlaying: boolean;
   loadingItemId: string | null;
   autoNext: boolean;
@@ -183,30 +183,46 @@ export function PlaylistDrawer({
                     <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[var(--p-muted)]">
                       {t.drawer.nowPlaying}
                     </p>
-                    <div className="flex items-center gap-3 rounded-xl border border-[var(--brand-text)]/40 bg-[var(--p-card)] p-3">
-                      {activeTrack.thumbnail ? (
-                        <img
-                          src={activeTrack.thumbnail}
-                          alt={activeTrack.title}
-                          className="h-11 w-11 shrink-0 rounded-lg border border-[var(--p-border)] object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--p-border)] bg-[var(--p-card-deep)] text-[var(--brand-text)]">
+                    {activeTrack ? (
+                      <div className="flex items-center gap-3 rounded-xl border border-[var(--brand-text)]/40 bg-[var(--p-card)] p-3">
+                        {activeTrack.thumbnail ? (
+                          <img
+                            src={activeTrack.thumbnail}
+                            alt={activeTrack.title}
+                            className="h-11 w-11 shrink-0 rounded-lg border border-[var(--p-border)] object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--p-border)] bg-[var(--p-card-deep)] text-[var(--brand-text)]">
+                            <Disc3 className="h-5 w-5" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[14px] font-semibold text-[var(--p-fg)]">
+                            {activeTrack.title}
+                          </p>
+                          <p className="truncate font-mono text-[11px] text-[var(--p-muted)]">
+                            {activeTrack.artist}
+                          </p>
+                        </div>
+                        <span className="font-mono text-[10px] text-[var(--brand-text)]">
+                          {isPlaying ? t.drawer.playing : t.drawer.paused}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-3 rounded-xl border border-dashed border-[var(--p-border)] bg-[var(--p-card)]/60 p-3">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--p-border)] bg-[var(--p-card-deep)] text-[var(--p-muted)]">
                           <Disc3 className="h-5 w-5" />
                         </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[14px] font-semibold text-[var(--p-fg)]">
-                          {activeTrack.title}
-                        </p>
-                        <p className="truncate font-mono text-[11px] text-[var(--p-muted)]">
-                          {activeTrack.artist}
-                        </p>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] font-medium text-[var(--p-fg)]">
+                            no track spinning yet
+                          </p>
+                          <p className="truncate font-mono text-[10.5px] text-[var(--p-muted)]">
+                            pick a banger to start streaming
+                          </p>
+                        </div>
                       </div>
-                      <span className="font-mono text-[10px] text-[var(--brand-text)]">
-                        {isPlaying ? t.drawer.playing : t.drawer.paused}
-                      </span>
-                    </div>
+                    )}
                   </div>
 
                   {/* Auto Next Toggle Card */}
@@ -457,7 +473,7 @@ export function PlaylistDrawer({
                       ) : (
                         <div className="space-y-1.5">
                           {selectedPlaylist.items.map((item) => {
-                            const isCurrent = activeTrack.id === item.id;
+                            const isCurrent = activeTrack?.id === item.id;
                             const isLoading = loadingItemId === item.id;
                             return (
                               <div

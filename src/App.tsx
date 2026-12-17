@@ -26,19 +26,13 @@ import {
   Wind,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import songAudio from './assets/dunia-yang-nanti.mp3';
 import { HeroAtmosphere, type WeatherScene } from './components/HeroAtmosphere';
 import { VaporText } from './components/VaporText';
 import { SectionDividerTicks } from './components/SectionDividerTicks';
 import { YouTubeMusicSearch } from './components/YouTubeMusicSearch';
 import { PlaylistDrawer } from './components/PlaylistDrawer';
 import { MusicDiscoveryHub } from './components/MusicDiscoveryHub';
-import {
-  CURATED_SNIPPETS,
-  LYRICS_TIMELINE,
-  SONG_META,
-  formatTime,
-} from './data/lyrics';
+import { formatTime } from './data/lyrics';
 import {
   TRANSLATIONS,
   type CountryCode,
@@ -67,43 +61,49 @@ const WEATHER_META: Record<
   godrays: { label: 'God Rays', desc: 'Volumetric Light', Icon: Sun },
 };
 
-const DEFAULT_LOCAL_TRACK: ActiveTrack = {
-  id: 'local-dunia-yang-nanti',
-  source: 'local',
-  title: SONG_META.title,
-  artist: SONG_META.artist,
-  album: 'Offline MP3 Asset',
-  duration: SONG_META.duration,
-  youtubeUrl: SONG_META.youtubeUrl,
-  audioSrc: songAudio,
-  lyrics: LYRICS_TIMELINE,
-  lyricsSynced: true,
-  lyricsSource: 'local-vtt',
-  snippets: CURATED_SNIPPETS,
-  closingQuote: SONG_META.closingQuote,
-};
+interface IdleMarketingSlide {
+  badge: string;
+  prev: string;
+  headline: string;
+  next: string;
+  mood: WeatherScene;
+  highlight?: boolean;
+}
+
+const GENZ_IDLE_SLIDES: IdleMarketingSlide[] = [
+  {
+    badge: 'FULL STREAM · ZERO GATEKEEPING',
+    prev: 'ditch the static playlists',
+    headline: 'no skips. just pure main-character energy.',
+    next: 'live-synced lyrics in real-time WebGL vibes',
+    mood: 'aurora',
+    highlight: true,
+  },
+  {
+    badge: '24/7 STREAMING STAGE',
+    prev: 'search any track on YouTube Music',
+    headline: 'feel every syllable hit different in 4K mood.',
+    next: 'auto-synced atmosphere that matches your era',
+    mood: 'rain',
+  },
+  {
+    badge: 'INFINITE AUTO-NEXT RADIO',
+    prev: 'queue ran dry? we got you.',
+    headline: 'the vibe literally never dies. no cap.',
+    next: 'smart related drops straight from your taste',
+    mood: 'snow',
+    highlight: true,
+  },
+  {
+    badge: 'GLOBAL CHARTS · DAILY DROPS',
+    prev: 'from 2am bedroom pop to Tokyo city nights',
+    headline: 'press search. drop a banger. let it cook.',
+    next: 'your personal soundstage, 100% full stream',
+    mood: 'godrays',
+  },
+];
 
 const STARTER_PLAYLIST_ITEMS: PlaylistItem[] = [
-  {
-    id: DEFAULT_LOCAL_TRACK.id,
-    source: 'local',
-    title: 'Dunia Yang Nanti',
-    artist: 'Raim Laode',
-    album: 'Offline MP3 Asset',
-    durationSec: 201,
-    durationText: '3:21',
-  },
-  {
-    id: 'yt-M2QKS9tte9g',
-    source: 'youtube',
-    videoId: 'M2QKS9tte9g',
-    title: 'Komang',
-    artist: 'Raim Laode',
-    album: 'Komang',
-    durationSec: 223,
-    durationText: '3:43',
-    thumbnail: 'https://i.ytimg.com/vi/M2QKS9tte9g/hqdefault.jpg',
-  },
   {
     id: 'yt-E7kHvjvU6JY',
     source: 'youtube',
@@ -131,27 +131,25 @@ const STARTER_PLAYLIST_ITEMS: PlaylistItem[] = [
 const INITIAL_PLAYLISTS: Playlist[] = [
   {
     id: 'pl-pilihan',
-    name: 'Pilihan Indonesia',
-    description: 'Lagu pilihan siap putar',
+    name: 'Trending Stream Picks',
+    description: 'Ready-to-stream tracks',
     isSystem: true,
     items: STARTER_PLAYLIST_ITEMS,
   },
   {
     id: 'pl-favorit',
-    name: 'Favorit Saya',
-    description: 'Daftar putar pribadi',
-    items: [STARTER_PLAYLIST_ITEMS[0]],
+    name: 'My Favorites',
+    description: 'Personal streaming playlist',
+    items: [],
   },
 ];
 
-const STORAGE_PLAYLISTS_KEY = 'lyrics_showcase_playlists_v1';
-const STORAGE_QUEUE_KEY = 'lyrics_showcase_queue_v1';
-const STORAGE_HISTORY_KEY = 'lyrics_showcase_history_v1';
+const STORAGE_PLAYLISTS_KEY = 'lyrics_showcase_playlists_v2';
+const STORAGE_QUEUE_KEY = 'lyrics_showcase_queue_v2';
+const STORAGE_HISTORY_KEY = 'lyrics_showcase_history_v2';
 const STORAGE_LANG_KEY = 'lyrics_showcase_lang_v1';
 const STORAGE_COUNTRY_KEY = 'lyrics_showcase_country_v1';
 const STORAGE_AUTONEXT_KEY = 'lyrics_showcase_autonext_v1';
-
-const DEFAULT_PREVIEW_INDICES = [1, 8, 11, 13, 16, 18, 25, 36, 38];
 
 function loadStoredLang(): Language {
   try {
@@ -188,13 +186,13 @@ function loadStoredAutoNext(): boolean {
 function loadStoredHistory(): PlaylistItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
-    if (!raw) return [STARTER_PLAYLIST_ITEMS[0]];
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as PlaylistItem[];
-    if (Array.isArray(parsed)) return parsed;
+    if (Array.isArray(parsed)) return parsed.filter((x) => x.source === 'youtube');
   } catch {
     // ignore
   }
-  return [STARTER_PLAYLIST_ITEMS[0]];
+  return [];
 }
 
 function loadStoredPlaylists(): Playlist[] {
@@ -212,13 +210,13 @@ function loadStoredPlaylists(): Playlist[] {
 function loadStoredQueue(): PlaylistItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_QUEUE_KEY);
-    if (!raw) return STARTER_PLAYLIST_ITEMS.slice(1);
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as PlaylistItem[];
-    if (Array.isArray(parsed)) return parsed;
+    if (Array.isArray(parsed)) return parsed.filter((x) => x.source === 'youtube');
   } catch {
     // ignore storage errors
   }
-  return STARTER_PLAYLIST_ITEMS.slice(1);
+  return [];
 }
 
 export default function App() {
@@ -233,8 +231,7 @@ export default function App() {
   const [weatherScene, setWeatherScene] = useState<WeatherScene>('aurora');
   const [autoMood, setAutoMood] = useState(true);
 
-  const [activeTrack, setActiveTrack] = useState<ActiveTrack>(DEFAULT_LOCAL_TRACK);
-  const [autoPlayToken, setAutoPlayToken] = useState(0);
+  const [activeTrack, setActiveTrack] = useState<ActiveTrack | null>(null);
   const [recentTracks, setRecentTracks] = useState<ActiveTrack[]>([]);
   const [lastPlayed, setLastPlayed] = useState<PlaylistItem[]>(loadStoredHistory);
 
@@ -312,7 +309,6 @@ export default function App() {
   const playNextInQueueRef = useRef<() => void>(() => {});
 
   const player = useMusicPlayer(activeTrack, {
-    autoPlayToken,
     onTrackEnded: () => playNextInQueueRef.current(),
     errorMessages: {
       restricted: t.hero.playbackRestricted,
@@ -325,19 +321,10 @@ export default function App() {
     setLastPlayed((prev) => [stamped, ...prev.filter((x) => x.id !== stamped.id)].slice(0, 12));
   }, []);
 
-  // Load any PlaylistItem (Local or YouTube Music) & fetch accurate lyrics
+  // Load any YouTube Music PlaylistItem & fetch accurate lyrics
   const loadAndPlayItem = useCallback(
     async (item: PlaylistItem) => {
       setSyncOffset(0);
-
-      if (item.source === 'local') {
-        setActiveTrack(DEFAULT_LOCAL_TRACK);
-        setAutoPlayToken((n) => n + 1);
-        setPreviewStep(0);
-        recordHistory(STARTER_PLAYLIST_ITEMS[0]);
-        return;
-      }
-
       if (!item.videoId) return;
 
       setLoadingTrackId(item.id);
@@ -426,29 +413,30 @@ export default function App() {
     setIsAutoNextLoading(true);
     try {
       const excludeIds = new Set<string>();
-      if (activeTrack.videoId) excludeIds.add(activeTrack.videoId);
+      if (activeTrack?.videoId) excludeIds.add(activeTrack.videoId);
       for (const h of lastPlayed.slice(0, 6)) {
         if (h.videoId) excludeIds.add(h.videoId);
       }
 
-      const params = new URLSearchParams({
-        videoId: activeTrack.videoId || '',
-        title: activeTrack.title,
-        artist: activeTrack.artist,
-        country,
-        exclude: Array.from(excludeIds).join(','),
-      });
-
       let picked: YtmSearchResult | null = null;
-      try {
-        const res = await fetch(`/api/ytm/related?${params.toString()}`);
-        if (res.ok) {
-          const data = (await res.json()) as { results?: YtmSearchResult[] };
-          const list = Array.isArray(data.results) ? data.results : [];
-          picked = list.find((r) => !excludeIds.has(r.videoId)) ?? list[0] ?? null;
+      if (activeTrack) {
+        const params = new URLSearchParams({
+          videoId: activeTrack.videoId || '',
+          title: activeTrack.title,
+          artist: activeTrack.artist,
+          country,
+          exclude: Array.from(excludeIds).join(','),
+        });
+        try {
+          const res = await fetch(`/api/ytm/related?${params.toString()}`);
+          if (res.ok) {
+            const data = (await res.json()) as { results?: YtmSearchResult[] };
+            const list = Array.isArray(data.results) ? data.results : [];
+            picked = list.find((r) => !excludeIds.has(r.videoId)) ?? list[0] ?? null;
+          }
+        } catch {
+          // fall back to local discovery pool
         }
-      } catch {
-        // fall back to local discovery pool
       }
 
       if (!picked && fallbackPoolRef.current.length > 0) {
@@ -460,9 +448,8 @@ export default function App() {
       if (picked) {
         await loadAndPlayItem(ytmResultToPlaylistItem(picked));
       } else {
-        // Ultimate fallback to starter tracks
         const fallbackStarter =
-          STARTER_PLAYLIST_ITEMS.find((s) => s.id !== activeTrack.id) ?? STARTER_PLAYLIST_ITEMS[0];
+          STARTER_PLAYLIST_ITEMS.find((s) => s.id !== activeTrack?.id) ?? STARTER_PLAYLIST_ITEMS[0];
         await loadAndPlayItem(fallbackStarter);
       }
     } finally {
@@ -470,10 +457,7 @@ export default function App() {
     }
   }, [
     isAutoNextLoading,
-    activeTrack.videoId,
-    activeTrack.id,
-    activeTrack.title,
-    activeTrack.artist,
+    activeTrack,
     lastPlayed,
     country,
     loadAndPlayItem,
@@ -609,7 +593,7 @@ export default function App() {
   };
 
   const previewIndices = useMemo(() => {
-    if (activeTrack.id === DEFAULT_LOCAL_TRACK.id) return DEFAULT_PREVIEW_INDICES;
+    if (!activeTrack) return GENZ_IDLE_SLIDES.map((_, i) => i);
     const vocalIndices = activeTrack.lyrics
       .map((l, idx) => (!l.isInstrumental ? idx : -1))
       .filter((idx) => idx >= 0);
@@ -617,19 +601,22 @@ export default function App() {
   }, [activeTrack]);
 
   useEffect(() => {
-    if (player.hasInteracted || previewPaused) return;
+    if ((activeTrack && player.hasInteracted) || previewPaused) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     const id = window.setInterval(() => {
       setPreviewStep((prev) => (prev + 1) % previewIndices.length);
-    }, 3800);
+    }, 4000);
     return () => window.clearInterval(id);
-  }, [player.hasInteracted, previewPaused, previewIndices.length]);
+  }, [activeTrack, player.hasInteracted, previewPaused, previewIndices.length]);
+
+  const activeIdleSlide = GENZ_IDLE_SLIDES[previewStep % GENZ_IDLE_SLIDES.length];
 
   // Effective synced time with user syncOffset
   const effectiveTime = Math.max(0, player.currentTime + syncOffset);
 
   const activeIndex = useMemo(() => {
+    if (!activeTrack) return 0;
     const lines = activeTrack.lyrics;
     if (lines.length === 0) return 0;
 
@@ -646,25 +633,31 @@ export default function App() {
       }
     }
     return idx;
-  }, [activeTrack.lyrics, player.hasInteracted, effectiveTime, previewIndices, previewStep]);
+  }, [activeTrack, player.hasInteracted, effectiveTime, previewIndices, previewStep]);
 
-  const activeLine = activeTrack.lyrics[activeIndex] ?? {
-    id: 'fallback',
-    time: 0,
-    endTime: activeTrack.duration,
-    text: `${activeTrack.title} — ${activeTrack.artist}`,
-    section: 'Now Playing',
-    mood: 'aurora' as const,
-    isInstrumental: true,
-  };
-  const prevLine = activeIndex > 0 ? activeTrack.lyrics[activeIndex - 1] : null;
+  const activeLine = activeTrack
+    ? (activeTrack.lyrics[activeIndex] ?? {
+        id: 'fallback',
+        time: 0,
+        endTime: activeTrack.duration,
+        text: `${activeTrack.title} — ${activeTrack.artist}`,
+        section: 'Now Playing',
+        mood: 'aurora' as const,
+        isInstrumental: true,
+      })
+    : null;
+  const prevLine = activeTrack && activeIndex > 0 ? activeTrack.lyrics[activeIndex - 1] : null;
   const nextLine =
-    activeIndex < activeTrack.lyrics.length - 1 ? activeTrack.lyrics[activeIndex + 1] : null;
+    activeTrack && activeIndex < activeTrack.lyrics.length - 1
+      ? activeTrack.lyrics[activeIndex + 1]
+      : null;
+
+  const currentMood = activeLine ? activeLine.mood : activeIdleSlide.mood;
 
   useEffect(() => {
     if (!autoMood) return;
-    setWeatherScene(activeLine.mood);
-  }, [activeLine.mood, autoMood]);
+    setWeatherScene(currentMood);
+  }, [currentMood, autoMood]);
 
   const handleSelectWeather = (scene: WeatherScene) => {
     setAutoMood(false);
@@ -681,7 +674,7 @@ export default function App() {
 
   const jumpLine = useCallback(
     (delta: number) => {
-      if (!player.hasInteracted) {
+      if (!activeTrack || !player.hasInteracted) {
         setPreviewStep((prev) => (prev + delta + previewIndices.length) % previewIndices.length);
         return;
       }
@@ -694,7 +687,7 @@ export default function App() {
         void player.seekTo(Math.max(0, target.time - syncOffset), player.isPlaying);
       }
     },
-    [player, previewIndices.length, activeTrack.lyrics, activeIndex, syncOffset]
+    [activeTrack, player, previewIndices.length, activeIndex, syncOffset]
   );
 
   // Keyboard shortcuts
@@ -710,7 +703,11 @@ export default function App() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        void player.togglePlay();
+        if (activeTrack) {
+          void player.togglePlay();
+        } else {
+          void playAutoNextTrack();
+        }
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
         jumpLine(1);
@@ -721,9 +718,10 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSearchOpen, isPlaylistOpen, player, jumpLine]);
+  }, [isSearchOpen, isPlaylistOpen, activeTrack, player, playAutoNextTrack, jumpLine]);
 
   const groupedSections = useMemo(() => {
+    if (!activeTrack) return [];
     const groups: { section: string; mood: WeatherScene; lines: LyricLine[] }[] = [];
     for (const line of activeTrack.lyrics) {
       if (line.isInstrumental) continue;
@@ -735,7 +733,7 @@ export default function App() {
       }
     }
     return groups;
-  }, [activeTrack.lyrics]);
+  }, [activeTrack]);
 
   const activePlaylistName =
     playlists.find((p) => p.id === activePlaylistId)?.name ?? playlists[0]?.name ?? 'Playlist';
@@ -747,33 +745,6 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen bg-[var(--p-bg)] text-[var(--p-fg)]">
-      {/* Local HTML5 Audio Engine */}
-      <audio
-        ref={player.audioRef}
-        src={DEFAULT_LOCAL_TRACK.audioSrc}
-        preload="metadata"
-        muted={player.isMuted}
-        loop={player.isLooping}
-        onLoadedMetadata={(e) => {
-          if (activeTrack.source !== 'local') return;
-          const d = e.currentTarget.duration;
-          if (Number.isFinite(d) && d > 0) player.setDuration(d);
-        }}
-        onTimeUpdate={(e) => {
-          if (activeTrack.source === 'local') {
-            player.setCurrentTime(e.currentTarget.currentTime);
-          }
-        }}
-        onEnded={() => {
-          if (activeTrack.source === 'local') {
-            player.setIsPlaying(false);
-            if (!player.isLooping) {
-              playNextInQueue();
-            }
-          }
-        }}
-      />
-
       {/* Offscreen YouTube IFrame Player Mount */}
       <div
         aria-hidden="true"
@@ -789,19 +760,10 @@ export default function App() {
         lang={lang}
         country={country}
         t={t}
-        activeTrackId={activeTrack.id}
+        activeTrackId={activeTrack?.id ?? null}
         activePlaylistName={activePlaylistName}
-        defaultTrack={DEFAULT_LOCAL_TRACK}
         recentTracks={recentTracks}
         isLoadingTrackId={loadingTrackId ? loadingTrackId.replace(/^yt-/, '') : null}
-        onSelectLocalDefault={() => {
-          setSyncOffset(0);
-          setActiveTrack(DEFAULT_LOCAL_TRACK);
-          setAutoPlayToken((n) => n + 1);
-          setPreviewStep(0);
-          recordHistory(STARTER_PLAYLIST_ITEMS[0]);
-          setIsSearchOpen(false);
-        }}
         onSelectYtmTrack={(item) => {
           void handleSelectYtmTrack(item);
         }}
@@ -860,7 +822,7 @@ export default function App() {
             href="#stage"
             className="flex min-w-0 items-center gap-2.5 pl-1 text-[13px] font-medium tracking-[-0.02em] text-[var(--p-fg)]"
           >
-            {activeTrack.thumbnail ? (
+            {activeTrack?.thumbnail ? (
               <img
                 src={activeTrack.thumbnail}
                 alt={activeTrack.title}
@@ -879,9 +841,11 @@ export default function App() {
                 )}
               </span>
             )}
-            <span className="hidden max-w-[140px] truncate sm:inline">{activeTrack.title}</span>
-            <span className="hidden max-w-[100px] truncate font-mono text-[11px] text-[var(--p-muted)] md:inline">
-              · {activeTrack.artist}
+            <span className="hidden max-w-[140px] truncate sm:inline">
+              {activeTrack ? activeTrack.title : 'VibeStream'}
+            </span>
+            <span className="hidden max-w-[110px] truncate font-mono text-[11px] text-[var(--p-muted)] md:inline">
+              · {activeTrack ? activeTrack.artist : 'full stream'}
             </span>
           </a>
 
@@ -892,14 +856,16 @@ export default function App() {
             <a href="#discover" className="transition-colors hover:text-[var(--p-fg)]">
               {t.nav.discover}
             </a>
-            {activeTrack.snippets.length > 0 && (
+            {activeTrack && activeTrack.snippets.length > 0 && (
               <a href="#potongan" className="transition-colors hover:text-[var(--p-fg)]">
                 {t.nav.snippets}
               </a>
             )}
-            <a href="#lirik" className="transition-colors hover:text-[var(--p-fg)]">
-              {t.nav.lyrics}
-            </a>
+            {activeTrack && (
+              <a href="#lirik" className="transition-colors hover:text-[var(--p-fg)]">
+                {t.nav.lyrics}
+              </a>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -933,11 +899,17 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => void player.togglePlay()}
+              onClick={() => {
+                if (activeTrack) {
+                  void player.togglePlay();
+                } else {
+                  void playAutoNextTrack();
+                }
+              }}
               aria-label={player.isPlaying ? t.nav.pauseAria : t.nav.playAria}
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--p-fg)] px-3.5 font-mono text-[11px] font-medium text-[var(--p-bg)] transition-transform hover:scale-[1.02] active:scale-[0.98]"
             >
-              {player.isBuffering ? (
+              {player.isBuffering || isAutoNextLoading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : player.isPlaying ? (
                 <Pause className="h-3.5 w-3.5" />
@@ -989,27 +961,37 @@ export default function App() {
 
         {/* Top Hero Metadata Strip */}
         <div className="relative z-10 mx-auto flex w-full max-w-[1080px] flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] uppercase tracking-wider text-[var(--p-muted)]">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-3 py-1 text-[var(--p-fg)]">
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  player.isPlaying ? 'bg-[var(--brand)] animate-pulse' : 'bg-[var(--p-muted)]'
-                }`}
-              />
-              {activeLine.section}
-            </span>
-            <span className="rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-2.5 py-1 text-[10px] text-[var(--brand-text)]">
-              {activeTrack.source === 'youtube' ? 'YOUTUBE MUSIC' : 'LOCAL MP3'}
-            </span>
-            <span className="truncate">
-              {activeTrack.artist} · {activeTrack.title}
-            </span>
-            <span className="hidden opacity-40 sm:inline">/</span>
-            <span className="hidden sm:inline">{formatTime(player.duration)}</span>
-          </div>
+          {activeTrack && activeLine ? (
+            <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] uppercase tracking-wider text-[var(--p-muted)]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-3 py-1 text-[var(--p-fg)]">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    player.isPlaying ? 'bg-[var(--brand)] animate-pulse' : 'bg-[var(--p-muted)]'
+                  }`}
+                />
+                {activeLine.section}
+              </span>
+              <span className="rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-2.5 py-1 text-[10px] text-[var(--brand-text)]">
+                YOUTUBE MUSIC STREAM
+              </span>
+              <span className="truncate">
+                {activeTrack.artist} · {activeTrack.title}
+              </span>
+              <span className="hidden opacity-40 sm:inline">/</span>
+              <span className="hidden sm:inline">{formatTime(player.duration)}</span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] uppercase tracking-wider text-[var(--p-muted)]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand-text)]/40 bg-[var(--p-card)] px-3 py-1 text-[var(--brand-text)]">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--brand)]" />
+                {activeIdleSlide.badge}
+              </span>
+              <span className="hidden sm:inline">100% FULL STREAM · YOUTUBE MUSIC</span>
+            </div>
+          )}
 
           <div className="flex items-center gap-2">
-            {!player.hasInteracted && (
+            {(!activeTrack || !player.hasInteracted) && (
               <button
                 type="button"
                 onClick={() => setPreviewPaused((p) => !p)}
@@ -1041,30 +1023,55 @@ export default function App() {
           </div>
         </div>
 
-        {/* Centerpiece Vapor-In Lyric Showcase */}
+        {/* Centerpiece Vapor-In Stage (Gen-Z Full Stream Hero when idle, Live Lyrics when playing) */}
         <div className="relative z-10 mx-auto my-auto flex w-full max-w-[1040px] flex-col items-center py-8 text-center">
-          <div className="min-h-[28px] text-[14px] font-normal tracking-[-0.01em] text-[var(--p-muted)]/60 transition-opacity duration-500 sm:text-[16px]">
-            {prevLine && !prevLine.isInstrumental ? prevLine.text : '\u00A0'}
-          </div>
+          {activeTrack && activeLine ? (
+            <>
+              <div className="min-h-[28px] text-[14px] font-normal tracking-[-0.01em] text-[var(--p-muted)]/60 transition-opacity duration-500 sm:text-[16px]">
+                {prevLine && !prevLine.isInstrumental ? prevLine.text : '\u00A0'}
+              </div>
 
-          <div className="my-5 flex min-h-[120px] items-center justify-center sm:min-h-[160px]">
-            <h1
-              key={`${activeTrack.id}-${activeLine.id}-${player.hasInteracted ? 'audio' : previewStep}`}
-              className={`max-w-[920px] text-[clamp(30px,5.2vw,66px)] font-semibold leading-[1.08] tracking-[-0.04em] ${
-                activeLine.highlight
-                  ? 'text-[var(--brand-text)]'
-                  : activeLine.isInstrumental
-                    ? 'text-[var(--p-muted)] font-normal italic text-[clamp(22px,3vw,36px)]'
-                    : 'text-[var(--p-fg)]'
-              }`}
-            >
-              <VaporText text={activeLine.text} staggerMs={26} />
-            </h1>
-          </div>
+              <div className="my-5 flex min-h-[120px] items-center justify-center sm:min-h-[160px]">
+                <h1
+                  key={`${activeTrack.id}-${activeLine.id}-${player.hasInteracted ? 'audio' : previewStep}`}
+                  className={`max-w-[920px] text-[clamp(30px,5.2vw,66px)] font-semibold leading-[1.08] tracking-[-0.04em] ${
+                    activeLine.highlight
+                      ? 'text-[var(--brand-text)]'
+                      : activeLine.isInstrumental
+                        ? 'text-[var(--p-muted)] font-normal italic text-[clamp(22px,3vw,36px)]'
+                        : 'text-[var(--p-fg)]'
+                  }`}
+                >
+                  <VaporText text={activeLine.text} staggerMs={26} />
+                </h1>
+              </div>
 
-          <div className="min-h-[28px] text-[14px] font-normal tracking-[-0.01em] text-[var(--p-muted)]/55 transition-opacity duration-500 sm:text-[16px]">
-            {nextLine && !nextLine.isInstrumental ? nextLine.text : '\u00A0'}
-          </div>
+              <div className="min-h-[28px] text-[14px] font-normal tracking-[-0.01em] text-[var(--p-muted)]/55 transition-opacity duration-500 sm:text-[16px]">
+                {nextLine && !nextLine.isInstrumental ? nextLine.text : '\u00A0'}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="min-h-[28px] font-mono text-[12px] uppercase tracking-[0.14em] text-[var(--p-muted)]/75 transition-opacity duration-500 sm:text-[13px]">
+                {activeIdleSlide.prev}
+              </div>
+
+              <div className="my-5 flex min-h-[120px] items-center justify-center sm:min-h-[165px]">
+                <h1
+                  key={`idle-${previewStep}`}
+                  className={`max-w-[920px] text-[clamp(32px,5.5vw,68px)] font-semibold leading-[1.06] tracking-[-0.045em] ${
+                    activeIdleSlide.highlight ? 'text-[var(--brand-text)]' : 'text-[var(--p-fg)]'
+                  }`}
+                >
+                  <VaporText text={activeIdleSlide.headline} staggerMs={24} />
+                </h1>
+              </div>
+
+              <div className="min-h-[28px] text-[14px] font-normal tracking-[-0.01em] text-[var(--p-muted)]/80 transition-opacity duration-500 sm:text-[16px]">
+                {activeIdleSlide.next}
+              </div>
+            </>
+          )}
 
           {player.playbackError && (
             <div className="mt-4 flex max-w-[580px] items-center gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-left text-[12.5px] text-amber-300">
@@ -1080,8 +1087,54 @@ export default function App() {
             </div>
           )}
 
-          {/* Interactive Audio Player Dock */}
-          <div className="mt-8 w-full max-w-[600px] rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)]/90 p-4 shadow-sm backdrop-blur-md">
+          {/* Full-Stream CTA Launchpad when idle OR Interactive Audio Player Dock when streaming */}
+          {!activeTrack ? (
+            <div className="mt-9 flex w-full max-w-[600px] flex-col items-center gap-4 rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)]/85 p-5 shadow-sm backdrop-blur-md">
+              <p className="max-w-[460px] text-[13.5px] leading-[1.6] text-[var(--p-muted)]">
+                zero downloads. zero static defaults. stream any song straight from YouTube Music
+                with live-synced lyrics, WebGL mood shaders, and infinite auto-next radio.
+              </p>
+
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsSearchOpen(true)}
+                  className="inline-flex h-11 min-h-[44px] items-center gap-2 rounded-full bg-[var(--p-fg)] px-5 font-mono text-[12px] font-medium text-[var(--p-bg)] transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                >
+                  <Search className="h-4 w-4" />
+                  <span>Search Any Track</span>
+                  <kbd className="rounded border border-current/25 px-1.5 py-0.5 text-[10px] opacity-75">
+                    ⌘K
+                  </kbd>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isAutoNextLoading || Boolean(loadingTrackId)}
+                  onClick={() => void playAutoNextTrack()}
+                  className="inline-flex h-11 min-h-[44px] items-center gap-2 rounded-full border border-[var(--brand-text)]/50 bg-[var(--p-surface)] px-5 font-mono text-[12px] font-medium text-[var(--brand-text)] transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
+                >
+                  {isAutoNextLoading || loadingTrackId ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Radio className="h-4 w-4" />
+                  )}
+                  <span>
+                    {isAutoNextLoading || loadingTrackId ? 'Tuning in…' : 'Spin Instant Vibe'}
+                  </span>
+                </button>
+
+                <a
+                  href="#discover"
+                  className="inline-flex h-11 min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card-deep)] px-4 font-mono text-[12px] text-[var(--p-fg)] transition-colors hover:border-[var(--p-fg)]/35"
+                >
+                  <span>Explore Charts</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+                </a>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-8 w-full max-w-[600px] rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)]/90 p-4 shadow-sm backdrop-blur-md">
             {/* Track Info Row */}
             <div className="mb-3 flex items-center justify-between gap-3 border-b border-[var(--p-border)] pb-3">
               <div className="flex min-w-0 items-center gap-3 text-left">
@@ -1288,6 +1341,7 @@ export default function App() {
               )}
             </div>
           </div>
+          )}
         </div>
 
         {/* Bottom-Center Atmosphere Mode Switcher Pill */}
@@ -1323,7 +1377,7 @@ export default function App() {
         t={t}
         country={country}
         onChangeCountry={setCountry}
-        activeTrackId={activeTrack.id}
+        activeTrackId={activeTrack?.id ?? null}
         loadingTrackId={loadingTrackId}
         lastPlayed={lastPlayed}
         onClearHistory={() => setLastPlayed([])}
@@ -1348,7 +1402,7 @@ export default function App() {
       <SectionDividerTicks />
 
       {/* =================== SECTION 2: POTONGAN LIRIK PILIHAN =================== */}
-      {activeTrack.snippets.length > 0 && (
+      {activeTrack && activeTrack.snippets.length > 0 && (
         <>
           <section
             id="potongan"
@@ -1434,11 +1488,13 @@ export default function App() {
       )}
 
       {/* =================== SECTION 3: FULL SYNCED LYRICS TIMELINE =================== */}
-      <section
-        id="lirik"
-        aria-label="Lirik Lengkap Tersinkronisasi"
-        className="mx-auto w-full max-w-[1200px] border-x border-[var(--p-rail)] px-6 py-20 sm:px-10"
-      >
+      {activeTrack && (
+        <>
+          <section
+            id="lirik"
+            aria-label="Lirik Lengkap Tersinkronisasi"
+            className="mx-auto w-full max-w-[1200px] border-x border-[var(--p-rail)] px-6 py-20 sm:px-10"
+          >
         <div className="mb-12 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--brand-text)]">
@@ -1502,7 +1558,8 @@ export default function App() {
 
                   <div className="flex flex-col gap-1">
                     {group.lines.map((line) => {
-                      const isActive = player.hasInteracted && activeLine.id === line.id;
+                      const isActive =
+                        player.hasInteracted && activeLine?.id === line.id;
                       return (
                         <button
                           key={line.id}
@@ -1551,36 +1608,36 @@ export default function App() {
             {t.lyrics.unavailable}
           </div>
         )}
-      </section>
+          </section>
 
-      <SectionDividerTicks />
+          <SectionDividerTicks />
+        </>
+      )}
 
       {/* =================== FOOTER WITH HANDWRITTEN SIGNATURE QUOTE =================== */}
       <footer className="mx-auto w-full max-w-[1200px] border-x border-[var(--p-rail)] px-6 py-16 sm:px-10">
         <div className="flex flex-col items-center text-center">
           <p
-            key={activeTrack.id}
+            key={activeTrack?.id ?? 'idle-footer'}
             className="animate-hw-wipe font-handwriting text-[clamp(28px,4vw,44px)] leading-[1.2] text-[var(--p-fg)]"
           >
-            “{activeTrack.closingQuote}”
+            “{activeTrack ? activeTrack.closingQuote : 'music hits different when you actually see every word.'}”
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4 font-mono text-[11px] text-[var(--p-muted)]">
             <span>
-              {activeTrack.artist} — {activeTrack.title}
+              {activeTrack
+                ? `${activeTrack.artist} — ${activeTrack.title}`
+                : 'VibeStream — 100% Full Stream Lyrics Stage'}
             </span>
             <span className="opacity-40">·</span>
             <a
-              href={activeTrack.youtubeUrl}
+              href={activeTrack ? activeTrack.youtubeUrl : 'https://music.youtube.com'}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-[var(--p-fg)] transition-colors hover:text-[var(--brand-text)]"
             >
-              <span>
-                {activeTrack.source === 'youtube'
-                  ? t.footer.openInYtm
-                  : t.footer.officialYoutube}
-              </span>
+              <span>{t.footer.openInYtm}</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
             </a>
           </div>

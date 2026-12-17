@@ -25,12 +25,10 @@ interface YouTubeMusicSearchProps {
   lang: Language;
   country: CountryCode;
   t: TranslationDict;
-  activeTrackId: string;
+  activeTrackId: string | null;
   activePlaylistName: string;
-  defaultTrack: ActiveTrack;
   recentTracks: ActiveTrack[];
   isLoadingTrackId: string | null;
-  onSelectLocalDefault: () => void;
   onSelectYtmTrack: (item: YtmSearchResult) => void;
   onAddYtmToQueue: (item: YtmSearchResult) => void;
   onAddYtmToPlaylist: (item: YtmSearchResult) => void;
@@ -56,10 +54,8 @@ export function YouTubeMusicSearch({
   t,
   activeTrackId,
   activePlaylistName,
-  defaultTrack,
   recentTracks,
   isLoadingTrackId,
-  onSelectLocalDefault,
   onSelectYtmTrack,
   onAddYtmToQueue,
   onAddYtmToPlaylist,
@@ -366,83 +362,60 @@ export function YouTubeMusicSearch({
                 )
               ) : null}
 
-              {/* Pinned Local Asset + Session Recents */}
+              {/* Session Recents */}
               <div className={hasSearched ? 'mt-6 border-t border-[var(--p-border)] pt-5' : ''}>
-                <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[var(--p-muted)]">
-                  {t.search.pinnedHeading}
-                </p>
+                {recentTracks.length > 0 && (
+                  <>
+                    <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[var(--p-muted)]">
+                      {t.discovery.lastPlayedTitle}
+                    </p>
 
-                <div className="space-y-1.5">
-                  <button
-                    type="button"
-                    onClick={onSelectLocalDefault}
-                    className={`flex w-full items-center gap-3.5 rounded-xl border p-2.5 text-left transition-colors ${
-                      activeTrackId === defaultTrack.id
-                        ? 'border-[var(--brand-text)]/50 bg-[var(--p-surface)]'
-                        : 'border-transparent hover:border-[var(--p-border)] hover:bg-[var(--p-card-deep)]'
-                    }`}
-                  >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--p-border)] bg-[var(--p-card-deep)] text-[var(--brand-text)]">
-                      <Disc3 className="h-5 w-5" />
+                    <div className="space-y-1.5">
+                      {recentTracks.map((recent) => (
+                        <button
+                          key={recent.id}
+                          type="button"
+                          onClick={() => onSelectRecentTrack(recent)}
+                          className={`flex w-full items-center gap-3.5 rounded-xl border p-2.5 text-left transition-colors ${
+                            activeTrackId === recent.id
+                              ? 'border-[var(--brand-text)]/50 bg-[var(--p-surface)]'
+                              : 'border-transparent hover:border-[var(--p-border)] hover:bg-[var(--p-card-deep)]'
+                          }`}
+                        >
+                          <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[var(--p-border)] bg-[var(--p-surface)]">
+                            {recent.thumbnail ? (
+                              <img
+                                src={recent.thumbnail}
+                                alt={recent.title}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center">
+                                <Music2 className="h-4 w-4 text-[var(--p-muted)]" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[14px] font-medium text-[var(--p-fg)]">
+                              {recent.title}
+                            </p>
+                            <p className="truncate text-[12px] text-[var(--p-muted)]">
+                              {recent.artist} ·{' '}
+                              {recent.lyricsSource === 'ytm-native'
+                                ? 'YTM Lyrics'
+                                : recent.lyricsSynced
+                                  ? 'Synced LRC'
+                                  : 'Lyrics'}
+                            </p>
+                          </div>
+                          <span className="rounded-full border border-[var(--p-border)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--p-muted)]">
+                            YTM
+                          </span>
+                        </button>
+                      ))}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px] font-medium text-[var(--p-fg)]">
-                        {defaultTrack.title}
-                      </p>
-                      <p className="truncate text-[12px] text-[var(--p-muted)]">
-                        {defaultTrack.artist} · Offline MP3 Asset
-                      </p>
-                    </div>
-                    <span className="rounded-full border border-[var(--p-border)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--brand-text)]">
-                      LOCAL
-                    </span>
-                  </button>
-
-                  {recentTracks
-                    .filter((t) => t.id !== defaultTrack.id)
-                    .map((recent) => (
-                      <button
-                        key={recent.id}
-                        type="button"
-                        onClick={() => onSelectRecentTrack(recent)}
-                        className={`flex w-full items-center gap-3.5 rounded-xl border p-2.5 text-left transition-colors ${
-                          activeTrackId === recent.id
-                            ? 'border-[var(--brand-text)]/50 bg-[var(--p-surface)]'
-                            : 'border-transparent hover:border-[var(--p-border)] hover:bg-[var(--p-card-deep)]'
-                        }`}
-                      >
-                        <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[var(--p-border)] bg-[var(--p-surface)]">
-                          {recent.thumbnail ? (
-                            <img
-                              src={recent.thumbnail}
-                              alt={recent.title}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center">
-                              <Music2 className="h-4 w-4 text-[var(--p-muted)]" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[14px] font-medium text-[var(--p-fg)]">
-                            {recent.title}
-                          </p>
-                          <p className="truncate text-[12px] text-[var(--p-muted)]">
-                            {recent.artist} ·{' '}
-                            {recent.lyricsSource === 'ytm-native'
-                              ? 'YTM Lyrics'
-                              : recent.lyricsSynced
-                                ? 'Synced LRC'
-                                : 'Lyrics'}
-                          </p>
-                        </div>
-                        <span className="rounded-full border border-[var(--p-border)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--p-muted)]">
-                          YTM
-                        </span>
-                      </button>
-                    ))}
-                </div>
+                  </>
+                )}
 
                 <div className="mt-4 flex items-center gap-2 rounded-xl border border-[var(--p-border)] bg-[var(--p-card-deep)] px-3.5 py-2.5 font-mono text-[11px] text-[var(--p-muted)]">
                   <Link2 className="h-3.5 w-3.5 shrink-0 text-[var(--brand-text)]" />

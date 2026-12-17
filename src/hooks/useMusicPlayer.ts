@@ -66,7 +66,7 @@ function loadYouTubeIframeApi(): Promise<void> {
 }
 
 export function useMusicPlayer(
-  track: ActiveTrack,
+  track: ActiveTrack | null,
   options?: {
     onTrackEnded?: () => void;
     autoPlayToken?: number;
@@ -93,7 +93,7 @@ export function useMusicPlayer(
   const [isBuffering, setIsBuffering] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(track.duration);
+  const [duration, setDuration] = useState(track?.duration ?? 0);
   const [isMuted, setIsMuted] = useState(false);
   const [isLooping, setIsLooping] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
@@ -200,11 +200,27 @@ export function useMusicPlayer(
     });
   }, []);
 
-  // React to active track switches (or autoPlayToken bumps when switching to local track from queue)
+  // React to active track switches
   useEffect(() => {
     setPlaybackError(null);
     setCurrentTime(0);
-    setDuration(track.duration || 200);
+    setDuration(track?.duration || 200);
+
+    if (!track) {
+      if (ytPlayerRef.current && ytReadyRef.current) {
+        try {
+          ytPlayerRef.current.pauseVideo();
+        } catch {
+          // ignore
+        }
+      }
+      if (audioRef.current && !audioRef.current.paused) {
+        audioRef.current.pause();
+      }
+      setIsPlaying(false);
+      setIsBuffering(false);
+      return;
+    }
 
     if (track.source === 'local') {
       if (ytPlayerRef.current && ytReadyRef.current) {
@@ -234,11 +250,11 @@ export function useMusicPlayer(
       setHasInteracted(true);
       void ensureYtPlayer(track.videoId, true, 0);
     }
-  }, [track.id, track.source, track.videoId, track.duration, options?.autoPlayToken, ensureYtPlayer]);
+  }, [track?.id, track?.source, track?.videoId, track?.duration, options?.autoPlayToken, ensureYtPlayer]);
 
   // Smooth RAF time polling while playing
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || !track) return;
     let raf = 0;
     const tick = () => {
       if (track.source === 'local' && audioRef.current) {
@@ -257,7 +273,7 @@ export function useMusicPlayer(
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [isPlaying, track.source]);
+  }, [isPlaying, track?.source]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -274,6 +290,7 @@ export function useMusicPlayer(
   }, [isMuted]);
 
   const togglePlay = useCallback(async () => {
+    if (!track) return;
     setHasInteracted(true);
     setPlaybackError(null);
 
@@ -307,10 +324,11 @@ export function useMusicPlayer(
         setIsPlaying(true);
       }
     }
-  }, [track.source, track.videoId, isPlaying, currentTime, ensureYtPlayer]);
+  }, [track, isPlaying, currentTime, ensureYtPlayer]);
 
   const seekTo = useCallback(
     async (seconds: number, autoPlay = true) => {
+      if (!track) return;
       const clamped = Math.max(0, Math.min(seconds, duration || track.duration || 200));
       setCurrentTime(clamped);
       setHasInteracted(true);
@@ -342,7 +360,7 @@ export function useMusicPlayer(
         }
       }
     },
-    [duration, track.duration, track.source, track.videoId, ensureYtPlayer]
+    [duration, track, ensureYtPlayer]
   );
 
   useEffect(() => {

@@ -34,7 +34,7 @@ interface MusicDiscoveryHubProps {
   t: TranslationDict;
   country: CountryCode;
   onChangeCountry: (country: CountryCode) => void;
-  activeTrackId: string;
+  activeTrackId: string | null;
   loadingTrackId: string | null;
   lastPlayed: PlaylistItem[];
   onClearHistory: () => void;
