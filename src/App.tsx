@@ -18,8 +18,8 @@ import {
   Search,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Snowflake,
-  Sparkles,
   Sun,
   Volume2,
   VolumeX,
@@ -60,48 +60,6 @@ const WEATHER_META: Record<
   snow: { label: 'Snow', desc: 'Wind & Drift', Icon: Snowflake },
   godrays: { label: 'God Rays', desc: 'Volumetric Light', Icon: Sun },
 };
-
-interface IdleMarketingSlide {
-  badge: string;
-  prev: string;
-  headline: string;
-  next: string;
-  mood: WeatherScene;
-  highlight?: boolean;
-}
-
-const GENZ_IDLE_SLIDES: IdleMarketingSlide[] = [
-  {
-    badge: 'FULL STREAM · ZERO GATEKEEPING',
-    prev: 'ditch the static playlists',
-    headline: 'no skips. just pure main-character energy.',
-    next: 'live-synced lyrics in real-time WebGL vibes',
-    mood: 'aurora',
-    highlight: true,
-  },
-  {
-    badge: '24/7 STREAMING STAGE',
-    prev: 'search any track on YouTube Music',
-    headline: 'feel every syllable hit different in 4K mood.',
-    next: 'auto-synced atmosphere that matches your era',
-    mood: 'rain',
-  },
-  {
-    badge: 'INFINITE AUTO-NEXT RADIO',
-    prev: 'queue ran dry? we got you.',
-    headline: 'the vibe literally never dies. no cap.',
-    next: 'smart related drops straight from your taste',
-    mood: 'snow',
-    highlight: true,
-  },
-  {
-    badge: 'GLOBAL CHARTS · DAILY DROPS',
-    prev: 'from 2am bedroom pop to Tokyo city nights',
-    headline: 'press search. drop a banger. let it cook.',
-    next: 'your personal soundstage, 100% full stream',
-    mood: 'godrays',
-  },
-];
 
 const STARTER_PLAYLIST_ITEMS: PlaylistItem[] = [
   {
@@ -576,6 +534,13 @@ export default function App() {
     else root.classList.remove('dark');
   }, [theme]);
 
+  // Keep document title in sync with active track
+  useEffect(() => {
+    document.title = activeTrack
+      ? `${activeTrack.title} — ${activeTrack.artist} · Lirik`
+      : t.footer.idleCaption;
+  }, [activeTrack, t.footer.idleCaption]);
+
   const toggleTheme = (e: React.MouseEvent<HTMLButtonElement>) => {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
     document.documentElement.style.setProperty('--theme-x', `${e.clientX}px`);
@@ -592,13 +557,15 @@ export default function App() {
     }
   };
 
+  const idleSlides = t.hero.idleSlides;
+
   const previewIndices = useMemo(() => {
-    if (!activeTrack) return GENZ_IDLE_SLIDES.map((_, i) => i);
+    if (!activeTrack) return idleSlides.map((_, i) => i);
     const vocalIndices = activeTrack.lyrics
       .map((l, idx) => (!l.isInstrumental ? idx : -1))
       .filter((idx) => idx >= 0);
     return vocalIndices.length > 0 ? vocalIndices.slice(0, 10) : [0];
-  }, [activeTrack]);
+  }, [activeTrack, idleSlides]);
 
   useEffect(() => {
     if ((activeTrack && player.hasInteracted) || previewPaused) return;
@@ -606,11 +573,11 @@ export default function App() {
 
     const id = window.setInterval(() => {
       setPreviewStep((prev) => (prev + 1) % previewIndices.length);
-    }, 4000);
+    }, 4800);
     return () => window.clearInterval(id);
   }, [activeTrack, player.hasInteracted, previewPaused, previewIndices.length]);
 
-  const activeIdleSlide = GENZ_IDLE_SLIDES[previewStep % GENZ_IDLE_SLIDES.length];
+  const activeIdleSlide = idleSlides[previewStep % idleSlides.length];
 
   // Effective synced time with user syncOffset
   const effectiveTime = Math.max(0, player.currentTime + syncOffset);
@@ -745,6 +712,7 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen bg-[var(--p-bg)] text-[var(--p-fg)]">
+      <div aria-hidden="true" className="grain-overlay" />
       {/* Offscreen YouTube IFrame Player Mount */}
       <div
         aria-hidden="true"
@@ -842,10 +810,10 @@ export default function App() {
               </span>
             )}
             <span className="hidden max-w-[140px] truncate sm:inline">
-              {activeTrack ? activeTrack.title : 'VibeStream'}
+              {activeTrack ? activeTrack.title : 'Lirik'}
             </span>
-            <span className="hidden max-w-[110px] truncate font-mono text-[11px] text-[var(--p-muted)] md:inline">
-              · {activeTrack ? activeTrack.artist : 'full stream'}
+            <span className="hidden max-w-[120px] truncate font-mono text-[11px] text-[var(--p-muted)] md:inline">
+              · {activeTrack ? activeTrack.artist : lang === 'id' ? 'ruang dengar' : 'listening room'}
             </span>
           </a>
 
@@ -873,10 +841,10 @@ export default function App() {
               type="button"
               onClick={() => setIsSearchOpen(true)}
               aria-label={t.nav.searchAria}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-3 font-mono text-[11px] text-[var(--p-fg)] transition-colors hover:border-[var(--brand-text)]/50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-3 font-mono text-[11px] text-[var(--p-fg)] transition-colors hover:border-[var(--p-fg)]/30"
             >
-              <Search className="h-3.5 w-3.5 text-[var(--brand-text)]" />
-              <span className="hidden sm:inline">YouTube Music</span>
+              <Search className="h-3.5 w-3.5 text-[var(--p-muted)]" />
+              <span className="hidden sm:inline">{t.search.submit}</span>
               <kbd className="hidden rounded border border-[var(--p-border)] px-1 py-0.5 text-[9px] text-[var(--p-muted)] md:inline">
                 ⌘K
               </kbd>
@@ -886,9 +854,9 @@ export default function App() {
               type="button"
               onClick={() => setIsPlaylistOpen(true)}
               aria-label={t.nav.playlistAria}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-3 font-mono text-[11px] text-[var(--p-fg)] transition-colors hover:border-[var(--brand-text)]/50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-3 font-mono text-[11px] text-[var(--p-fg)] transition-colors hover:border-[var(--p-fg)]/30"
             >
-              <ListMusic className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+              <ListMusic className="h-3.5 w-3.5 text-[var(--p-muted)]" />
               <span className="hidden sm:inline">Playlist</span>
               {queue.length > 0 && (
                 <span className="rounded-full bg-[var(--p-surface)] px-1.5 py-0.5 text-[10px] text-[var(--brand-text)]">
@@ -925,9 +893,9 @@ export default function App() {
               onClick={() => setLang((prev) => (prev === 'id' ? 'en' : 'id'))}
               aria-label={t.nav.langSwitchAria}
               title={lang === 'id' ? 'Indonesia → English' : 'English → Indonesia'}
-              className="inline-flex h-9 items-center gap-1 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-2.5 font-mono text-[10.5px] font-medium text-[var(--p-fg)] transition-colors hover:border-[var(--brand-text)]/50"
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-2.5 font-mono text-[10.5px] font-medium text-[var(--p-muted)] transition-colors hover:border-[var(--p-fg)]/30 hover:text-[var(--p-fg)]"
             >
-              <Globe className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+              <Globe className="h-3.5 w-3.5" />
               <span>{lang.toUpperCase()}</span>
             </button>
 
@@ -962,31 +930,27 @@ export default function App() {
         {/* Top Hero Metadata Strip */}
         <div className="relative z-10 mx-auto flex w-full max-w-[1080px] flex-wrap items-center justify-between gap-3">
           {activeTrack && activeLine ? (
-            <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] uppercase tracking-wider text-[var(--p-muted)]">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-3 py-1 text-[var(--p-fg)]">
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[var(--p-muted)]">
+              <span className="inline-flex items-center gap-2 text-[var(--p-fg)]">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    player.isPlaying ? 'bg-[var(--brand)] animate-pulse' : 'bg-[var(--p-muted)]'
+                    player.isPlaying ? 'bg-[var(--brand-text)]' : 'bg-[var(--p-muted)]/60'
                   }`}
                 />
                 {activeLine.section}
               </span>
-              <span className="rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-2.5 py-1 text-[10px] text-[var(--brand-text)]">
-                YOUTUBE MUSIC STREAM
-              </span>
+              <span className="opacity-35">/</span>
               <span className="truncate">
-                {activeTrack.artist} · {activeTrack.title}
+                {activeTrack.artist} — {activeTrack.title}
               </span>
-              <span className="hidden opacity-40 sm:inline">/</span>
-              <span className="hidden sm:inline">{formatTime(player.duration)}</span>
+              <span className="hidden opacity-35 sm:inline">/</span>
+              <span className="hidden tabular-nums sm:inline">{formatTime(player.duration)}</span>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px] uppercase tracking-wider text-[var(--p-muted)]">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand-text)]/40 bg-[var(--p-card)] px-3 py-1 text-[var(--brand-text)]">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--brand)]" />
-                {activeIdleSlide.badge}
-              </span>
-              <span className="hidden sm:inline">100% FULL STREAM · YOUTUBE MUSIC</span>
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[var(--p-muted)]">
+              <span className="text-[var(--p-fg)]">{activeIdleSlide.kicker}</span>
+              <span className="opacity-35">/</span>
+              <span>{t.hero.idleTag}</span>
             </div>
           )}
 
@@ -997,7 +961,7 @@ export default function App() {
                 onClick={() => setPreviewPaused((p) => !p)}
                 aria-label={previewPaused ? t.hero.resumePreviewAria : t.hero.pausePreviewAria}
                 aria-pressed={previewPaused}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-3 font-mono text-[11px] text-[var(--p-muted)] transition-colors hover:text-[var(--p-fg)]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)]/70 px-3 font-mono text-[11px] text-[var(--p-muted)] transition-colors hover:text-[var(--p-fg)]"
               >
                 {previewPaused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
                 <span>{previewPaused ? t.hero.resumePreview : t.hero.autoPreview}</span>
@@ -1010,21 +974,21 @@ export default function App() {
               aria-pressed={autoMood}
               className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 font-mono text-[11px] transition-colors ${
                 autoMood
-                  ? 'border-[var(--brand-text)]/40 bg-[var(--p-card)] text-[var(--brand-text)]'
-                  : 'border-[var(--p-border)] bg-[var(--p-card)] text-[var(--p-muted)] hover:text-[var(--p-fg)]'
+                  ? 'border-[var(--p-fg)]/20 bg-[var(--p-card)]/80 text-[var(--p-fg)]'
+                  : 'border-[var(--p-border)] bg-[var(--p-card)]/60 text-[var(--p-muted)] hover:text-[var(--p-fg)]'
               }`}
               title={t.hero.autoMoodTitle}
             >
-              <Sparkles className="h-3 w-3" />
+              <SlidersHorizontal className="h-3 w-3" />
               <span>
-                {t.hero.autoMood} {autoMood ? 'ON' : 'OFF'}
+                {t.hero.autoMood} · {autoMood ? 'ON' : 'OFF'}
               </span>
             </button>
           </div>
         </div>
 
-        {/* Centerpiece Vapor-In Stage (Gen-Z Full Stream Hero when idle, Live Lyrics when playing) */}
-        <div className="relative z-10 mx-auto my-auto flex w-full max-w-[1040px] flex-col items-center py-8 text-center">
+        {/* Centerpiece Vapor-In Stage */}
+        <div className="relative z-10 mx-auto my-auto flex w-full max-w-[1000px] flex-col items-center py-8 text-center">
           {activeTrack && activeLine ? (
             <>
               <div className="min-h-[28px] text-[14px] font-normal tracking-[-0.01em] text-[var(--p-muted)]/60 transition-opacity duration-500 sm:text-[16px]">
@@ -1034,11 +998,11 @@ export default function App() {
               <div className="my-5 flex min-h-[120px] items-center justify-center sm:min-h-[160px]">
                 <h1
                   key={`${activeTrack.id}-${activeLine.id}-${player.hasInteracted ? 'audio' : previewStep}`}
-                  className={`max-w-[920px] text-[clamp(30px,5.2vw,66px)] font-semibold leading-[1.08] tracking-[-0.04em] ${
+                  className={`max-w-[900px] text-[clamp(30px,5.2vw,64px)] font-semibold leading-[1.08] tracking-[-0.04em] ${
                     activeLine.highlight
                       ? 'text-[var(--brand-text)]'
                       : activeLine.isInstrumental
-                        ? 'text-[var(--p-muted)] font-normal italic text-[clamp(22px,3vw,36px)]'
+                        ? 'text-[var(--p-muted)] font-normal italic text-[clamp(22px,3vw,34px)]'
                         : 'text-[var(--p-fg)]'
                   }`}
                 >
@@ -1052,24 +1016,18 @@ export default function App() {
             </>
           ) : (
             <>
-              <div className="min-h-[28px] font-mono text-[12px] uppercase tracking-[0.14em] text-[var(--p-muted)]/75 transition-opacity duration-500 sm:text-[13px]">
-                {activeIdleSlide.prev}
-              </div>
-
-              <div className="my-5 flex min-h-[120px] items-center justify-center sm:min-h-[165px]">
+              <div className="my-4 flex min-h-[120px] items-center justify-center sm:min-h-[155px]">
                 <h1
-                  key={`idle-${previewStep}`}
-                  className={`max-w-[920px] text-[clamp(32px,5.5vw,68px)] font-semibold leading-[1.06] tracking-[-0.045em] ${
-                    activeIdleSlide.highlight ? 'text-[var(--brand-text)]' : 'text-[var(--p-fg)]'
-                  }`}
+                  key={`idle-${lang}-${previewStep}`}
+                  className="max-w-[860px] text-[clamp(32px,5.2vw,64px)] font-semibold leading-[1.07] tracking-[-0.045em] text-[var(--p-fg)]"
                 >
                   <VaporText text={activeIdleSlide.headline} staggerMs={24} />
                 </h1>
               </div>
 
-              <div className="min-h-[28px] text-[14px] font-normal tracking-[-0.01em] text-[var(--p-muted)]/80 transition-opacity duration-500 sm:text-[16px]">
-                {activeIdleSlide.next}
-              </div>
+              <p className="min-h-[26px] max-w-[520px] text-[14.5px] font-normal leading-[1.55] tracking-[-0.01em] text-[var(--p-muted)] transition-opacity duration-500 sm:text-[15.5px]">
+                {activeIdleSlide.subline}
+              </p>
             </>
           )}
 
@@ -1087,54 +1045,55 @@ export default function App() {
             </div>
           )}
 
-          {/* Full-Stream CTA Launchpad when idle OR Interactive Audio Player Dock when streaming */}
+          {/* Calm Command Trigger when idle OR Interactive Audio Player Dock when streaming */}
           {!activeTrack ? (
-            <div className="mt-9 flex w-full max-w-[600px] flex-col items-center gap-4 rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)]/85 p-5 shadow-sm backdrop-blur-md">
-              <p className="max-w-[460px] text-[13.5px] leading-[1.6] text-[var(--p-muted)]">
-                zero downloads. zero static defaults. stream any song straight from YouTube Music
-                with live-synced lyrics, WebGL mood shaders, and infinite auto-next radio.
-              </p>
+            <div className="mt-10 flex w-full max-w-[460px] flex-col items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setIsSearchOpen(true)}
+                className="group flex h-12 w-full items-center justify-between gap-3 rounded-full border border-[var(--p-border)] bg-[var(--p-card)]/90 px-4 text-left transition-colors hover:border-[var(--p-fg)]/30"
+              >
+                <span className="flex items-center gap-2.5 text-[14px] text-[var(--p-muted)] group-hover:text-[var(--p-fg)]">
+                  <Search className="h-4 w-4 shrink-0" />
+                  <span>{t.hero.idleSearchCta}…</span>
+                </span>
+                <kbd className="rounded-md border border-[var(--p-border)] bg-[var(--p-card-deep)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--p-muted)]">
+                  ⌘K
+                </kbd>
+              </button>
 
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsSearchOpen(true)}
-                  className="inline-flex h-11 min-h-[44px] items-center gap-2 rounded-full bg-[var(--p-fg)] px-5 font-mono text-[12px] font-medium text-[var(--p-bg)] transition-transform hover:scale-[1.02] active:scale-[0.98]"
-                >
-                  <Search className="h-4 w-4" />
-                  <span>Search Any Track</span>
-                  <kbd className="rounded border border-current/25 px-1.5 py-0.5 text-[10px] opacity-75">
-                    ⌘K
-                  </kbd>
-                </button>
-
+              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-mono text-[11.5px] text-[var(--p-muted)]">
                 <button
                   type="button"
                   disabled={isAutoNextLoading || Boolean(loadingTrackId)}
                   onClick={() => void playAutoNextTrack()}
-                  className="inline-flex h-11 min-h-[44px] items-center gap-2 rounded-full border border-[var(--brand-text)]/50 bg-[var(--p-surface)] px-5 font-mono text-[12px] font-medium text-[var(--brand-text)] transition-transform hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 text-[var(--p-fg)] transition-opacity hover:opacity-75 disabled:opacity-45"
                 >
                   {isAutoNextLoading || loadingTrackId ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Radio className="h-4 w-4" />
+                    <Play className="h-3 w-3 fill-current" />
                   )}
                   <span>
-                    {isAutoNextLoading || loadingTrackId ? 'Tuning in…' : 'Spin Instant Vibe'}
+                    {isAutoNextLoading || loadingTrackId
+                      ? t.hero.idlePlayLoading
+                      : t.hero.idlePlayCta}
                   </span>
                 </button>
 
+                <span className="opacity-30">·</span>
+
                 <a
                   href="#discover"
-                  className="inline-flex h-11 min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card-deep)] px-4 font-mono text-[12px] text-[var(--p-fg)] transition-colors hover:border-[var(--p-fg)]/35"
+                  className="inline-flex items-center gap-1 transition-colors hover:text-[var(--p-fg)]"
                 >
-                  <span>Explore Charts</span>
-                  <ChevronRight className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+                  <span>{t.hero.idleExploreCta}</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
                 </a>
               </div>
             </div>
           ) : (
-            <div className="mt-8 w-full max-w-[600px] rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)]/90 p-4 shadow-sm backdrop-blur-md">
+            <div className="mt-8 w-full max-w-[580px] rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)]/92 p-4 backdrop-blur-md">
             {/* Track Info Row */}
             <div className="mb-3 flex items-center justify-between gap-3 border-b border-[var(--p-border)] pb-3">
               <div className="flex min-w-0 items-center gap-3 text-left">
@@ -1196,7 +1155,7 @@ export default function App() {
                   step={0.1}
                   value={player.currentTime}
                   onChange={(e) => void player.seekTo(Number(e.target.value), player.isPlaying)}
-                  className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--p-surface)] accent-[var(--brand)]"
+                  className="studio-scrubber h-1 w-full cursor-pointer appearance-none rounded-full bg-[var(--p-surface)]"
                   style={{
                     background: `linear-gradient(to right, var(--brand-text) ${progressPct}%, var(--p-surface) ${progressPct}%)`,
                   }}
@@ -1344,8 +1303,8 @@ export default function App() {
           )}
         </div>
 
-        {/* Bottom-Center Atmosphere Mode Switcher Pill */}
-        <div className="absolute bottom-6 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-full border border-[var(--p-border)] bg-[var(--p-card)] p-1 shadow-sm">
+        {/* Bottom-Center Atmosphere Mode Switcher */}
+        <div className="absolute bottom-6 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--p-border)] bg-[var(--p-card)]/85 p-1 backdrop-blur-md">
           {WEATHER_ORDER.map((mode) => {
             const { label, Icon } = WEATHER_META[mode];
             const active = weatherScene === mode;
@@ -1355,13 +1314,13 @@ export default function App() {
                 type="button"
                 onClick={() => handleSelectWeather(mode)}
                 aria-pressed={active}
-                className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full px-3.5 font-mono text-[11px] transition-colors ${
+                className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] transition-colors ${
                   active
                     ? 'bg-[var(--p-fg)] text-[var(--p-bg)]'
                     : 'text-[var(--p-muted)] hover:text-[var(--p-fg)]'
                 }`}
               >
-                <Icon className={`h-3.5 w-3.5 ${active ? 'text-[var(--brand)]' : ''}`} />
+                <Icon className="h-3.5 w-3.5" />
                 <span>{label}</span>
               </button>
             );
@@ -1618,17 +1577,17 @@ export default function App() {
       <footer className="mx-auto w-full max-w-[1200px] border-x border-[var(--p-rail)] px-6 py-16 sm:px-10">
         <div className="flex flex-col items-center text-center">
           <p
-            key={activeTrack?.id ?? 'idle-footer'}
+            key={activeTrack?.id ?? `idle-footer-${lang}`}
             className="animate-hw-wipe font-handwriting text-[clamp(28px,4vw,44px)] leading-[1.2] text-[var(--p-fg)]"
           >
-            “{activeTrack ? activeTrack.closingQuote : 'music hits different when you actually see every word.'}”
+            “{activeTrack ? activeTrack.closingQuote : t.footer.idleQuote}”
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4 font-mono text-[11px] text-[var(--p-muted)]">
             <span>
               {activeTrack
                 ? `${activeTrack.artist} — ${activeTrack.title}`
-                : 'VibeStream — 100% Full Stream Lyrics Stage'}
+                : t.footer.idleCaption}
             </span>
             <span className="opacity-40">·</span>
             <a

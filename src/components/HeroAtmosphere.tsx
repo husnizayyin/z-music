@@ -44,13 +44,13 @@ const AURORA_FRAGMENT = `
     float band = exp(-pow((uv.y - (0.64 + wave1 * 0.16 + hemLift * 0.6)) * 3.8, 2.0));
     float band2 = exp(-pow((uv.y - (0.76 + wave2 * 0.12)) * 4.5, 2.0));
 
-    vec3 darkColA = vec3(0.08, 0.56, 0.48);
-    vec3 darkColB = vec3(0.45, 0.88, 0.22);
-    vec3 darkColC = vec3(0.18, 0.34, 0.72);
+    vec3 darkColA = vec3(0.09, 0.42, 0.39);
+    vec3 darkColB = vec3(0.36, 0.62, 0.24);
+    vec3 darkColC = vec3(0.16, 0.28, 0.56);
 
-    vec3 lightColA = vec3(0.22, 0.62, 0.86);
-    vec3 lightColB = vec3(0.42, 0.78, 0.64);
-    vec3 lightColC = vec3(0.95, 0.72, 0.38);
+    vec3 lightColA = vec3(0.24, 0.54, 0.74);
+    vec3 lightColB = vec3(0.38, 0.66, 0.54);
+    vec3 lightColC = vec3(0.86, 0.68, 0.42);
 
     vec3 c1 = mix(lightColA, darkColA, uDark);
     vec3 c2 = mix(lightColB, darkColB, uDark);
@@ -205,16 +205,15 @@ export function HeroAtmosphere({
 
     let raf = 0;
     const start = performance.now();
+    const targetPointer = new THREE.Vector2(0.5, 0.5);
 
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       if (!visibleRef.current) return;
 
       uniforms.uTime.value = prefersReduced ? 1.0 : (now - start) * 0.001;
-      uniforms.uPointer.value.lerp(
-        new THREE.Vector2(pointerRef.current.x, pointerRef.current.y),
-        0.06,
-      );
+      targetPointer.set(pointerRef.current.x, pointerRef.current.y);
+      uniforms.uPointer.value.lerp(targetPointer, 0.06);
       uniforms.uDark.value = theme === "dark" ? 1.0 : 0.0;
       renderer.render(threeScene, camera);
     };

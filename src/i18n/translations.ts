@@ -4,19 +4,19 @@ export type CountryCode = 'ID' | 'GLOBAL' | 'US' | 'JP' | 'KR' | 'GB' | 'MY';
 
 export interface CountryOption {
   code: CountryCode;
-  flag: string;
+  short: string;
   labelId: string;
   labelEn: string;
 }
 
 export const COUNTRIES: CountryOption[] = [
-  { code: 'ID', flag: '🇮🇩', labelId: 'Indonesia', labelEn: 'Indonesia' },
-  { code: 'GLOBAL', flag: '🌍', labelId: 'Global', labelEn: 'Global' },
-  { code: 'US', flag: '🇺🇸', labelId: 'Amerika Serikat', labelEn: 'United States' },
-  { code: 'JP', flag: '🇯🇵', labelId: 'Jepang', labelEn: 'Japan' },
-  { code: 'KR', flag: '🇰🇷', labelId: 'Korea Selatan', labelEn: 'South Korea' },
-  { code: 'GB', flag: '🇬🇧', labelId: 'Inggris', labelEn: 'United Kingdom' },
-  { code: 'MY', flag: '🇲🇾', labelId: 'Malaysia', labelEn: 'Malaysia' },
+  { code: 'ID', short: 'ID', labelId: 'Indonesia', labelEn: 'Indonesia' },
+  { code: 'GLOBAL', short: 'GLB', labelId: 'Global', labelEn: 'Global' },
+  { code: 'US', short: 'US', labelId: 'Amerika Serikat', labelEn: 'United States' },
+  { code: 'JP', short: 'JP', labelId: 'Jepang', labelEn: 'Japan' },
+  { code: 'KR', short: 'KR', labelId: 'Korea Selatan', labelEn: 'South Korea' },
+  { code: 'GB', short: 'UK', labelId: 'Inggris', labelEn: 'United Kingdom' },
+  { code: 'MY', short: 'MY', labelId: 'Malaysia', labelEn: 'Malaysia' },
 ];
 
 export const TRANSLATIONS = {
@@ -65,6 +65,37 @@ export const TRANSLATIONS = {
       autoNextDesc: 'Otomatis putar lagu terkait jika antrean & playlist kosong',
       autoNextSearching: 'Mencari lagu berikutnya…',
       autoNextBtn: 'Putar Auto Next',
+      idleTag: 'Ruang Dengar · YouTube Music',
+      idleSlides: [
+        {
+          kicker: 'Ruang Dengar',
+          headline: 'setiap lagu punya kalimat yang tinggal lebih lama.',
+          subline: 'cari judul apa saja, dengarkan penuh dengan lirik tersinkron.',
+          mood: 'aurora' as const,
+        },
+        {
+          kicker: 'Lirik Tersinkron',
+          headline: 'dengarkan utuh. baca tiap baris saat ia jatuh.',
+          subline: 'atmosfer latar menyesuaikan suasana bait yang sedang berjalan.',
+          mood: 'rain' as const,
+        },
+        {
+          kicker: 'Putar Berlanjut',
+          headline: 'dari ruang sunyi tengah malam hingga pagi yang pelan.',
+          subline: 'antrean otomatis menyambung lagu senada tanpa jeda.',
+          mood: 'snow' as const,
+        },
+        {
+          kicker: 'Tangga Lagu & Kurasi',
+          headline: 'pilih satu lagu, biarkan sisanya mengalir.',
+          subline: 'jelajahi rilisan lintas negara atau tempel tautan YouTube Music.',
+          mood: 'godrays' as const,
+        },
+      ],
+      idleSearchCta: 'Cari lagu atau artis',
+      idlePlayCta: 'Putar pilihan acak',
+      idlePlayLoading: 'Menyiapkan…',
+      idleExploreCta: 'Jelajahi tangga lagu',
       playbackRestricted:
         'Pemilik hak cipta membatasi pemutaran embed untuk versi lagu ini. Coba pilih versi Official Lyric / audio lain di pencarian.',
       playbackFailed: 'Gagal memuat audio dari YouTube Music. Coba pilih lagu lain.',
@@ -172,6 +203,8 @@ export const TRANSLATIONS = {
       tabQueue: 'Next to Play',
       tabPlaylists: 'Daftar Playlist',
       nowPlaying: 'Sedang Diputar',
+      idleTrackTitle: 'Belum ada lagu diputar',
+      idleTrackSubtitle: 'Pilih lagu dari pencarian atau tangga lagu',
       playing: 'DIPUTAR',
       paused: 'JEDA',
       nextToPlay: 'Next to Play',
@@ -194,6 +227,8 @@ export const TRANSLATIONS = {
       footerCta: 'Cari & Tambah Lagu dari YouTube Music',
     },
     footer: {
+      idleQuote: 'musik terasa lebih dekat saat setiap katanya terbaca.',
+      idleCaption: 'Lirik — Ruang Dengar Tersinkron',
       openInYtm: 'Buka di YouTube Music',
       officialYoutube: 'Official YouTube Lyrics Video',
     },
@@ -243,6 +278,37 @@ export const TRANSLATIONS = {
       autoNextDesc: 'Automatically play a related track when queue & playlist are empty',
       autoNextSearching: 'Finding next track…',
       autoNextBtn: 'Play Auto Next',
+      idleTag: 'Listening Room · YouTube Music',
+      idleSlides: [
+        {
+          kicker: 'Listening Room',
+          headline: 'every song holds a line that stays longer than the rest.',
+          subline: 'search any track and listen in full with timed lyrics.',
+          mood: 'aurora' as const,
+        },
+        {
+          kicker: 'Synced Lyrics',
+          headline: 'listen in full. read each word as it lands.',
+          subline: 'quiet ambient scenes that shift gently with the song.',
+          mood: 'rain' as const,
+        },
+        {
+          kicker: 'Continuous Play',
+          headline: 'from quiet midnight rooms to slow, sunlit mornings.',
+          subline: 'auto-next queues related tracks once your list runs out.',
+          mood: 'snow' as const,
+        },
+        {
+          kicker: 'Charts & Mixes',
+          headline: 'pick a single record and let the rest follow.',
+          subline: 'browse charts by region or paste any YouTube Music link.',
+          mood: 'godrays' as const,
+        },
+      ],
+      idleSearchCta: 'Search a song or artist',
+      idlePlayCta: 'Play something',
+      idlePlayLoading: 'Loading…',
+      idleExploreCta: 'Browse charts',
       playbackRestricted:
         'The copyright holder restricted embedded playback for this version. Try picking an Official Lyric or another audio version in search.',
       playbackFailed: 'Failed to load audio from YouTube Music. Please try another song.',
@@ -350,6 +416,8 @@ export const TRANSLATIONS = {
       tabQueue: 'Next to Play',
       tabPlaylists: 'Playlists',
       nowPlaying: 'Now Playing',
+      idleTrackTitle: 'Nothing playing yet',
+      idleTrackSubtitle: 'Pick a track from search or the charts',
       playing: 'PLAYING',
       paused: 'PAUSED',
       nextToPlay: 'Next to Play',
@@ -372,6 +440,8 @@ export const TRANSLATIONS = {
       footerCta: 'Search & Add Songs from YouTube Music',
     },
     footer: {
+      idleQuote: 'a song feels closer when you can read every word.',
+      idleCaption: 'Lirik — Synced Listening Room',
       openInYtm: 'Open in YouTube Music',
       officialYoutube: 'Official YouTube Lyrics Video',
     },

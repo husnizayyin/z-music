@@ -6,13 +6,13 @@ import {
   Compass,
   Disc3,
   Globe,
+  Layers,
   ListPlus,
   Loader2,
   Play,
   Plus,
   RefreshCw,
   Snowflake,
-  Sparkles,
   Sun,
   Trash2,
   Wind,
@@ -210,10 +210,10 @@ export function MusicDiscoveryHub({
     return (
       <div
         key={item.videoId}
-        className={`group flex items-center gap-3 rounded-2xl border p-3 transition-colors ${
+        className={`group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${
           isCurrent
-            ? 'border-[var(--brand-text)]/60 bg-[var(--p-surface)]'
-            : 'border-[var(--p-border)] bg-[var(--p-card)] hover:border-[var(--p-fg)]/25'
+            ? 'border-[var(--brand-text)]/45 bg-[var(--p-surface)]/80'
+            : 'border-transparent hover:border-[var(--p-border)] hover:bg-[var(--p-card)]'
         }`}
       >
         <button
@@ -324,9 +324,9 @@ export function MusicDiscoveryHub({
         </p>
       </div>
 
-      {/* 4-Mode Discovery Navigation Bar */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)] p-1.5">
+      {/* 4-Mode Discovery Navigation Bar (Editorial Hairline Tabs) */}
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--p-border)] pb-3">
+        <div className="flex flex-wrap items-center gap-1">
           {(
             [
               { id: 'top', label: t.discovery.topCountryTab, Icon: Globe, count: charts.length },
@@ -345,7 +345,7 @@ export function MusicDiscoveryHub({
               {
                 id: 'mixes',
                 label: t.discovery.mixedForYouTab,
-                Icon: Sparkles,
+                Icon: Layers,
                 count: mixes.length,
               },
             ] as const
@@ -356,20 +356,18 @@ export function MusicDiscoveryHub({
                 key={id}
                 type="button"
                 onClick={() => setActiveTab(id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-mono text-[11px] transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-[11px] transition-colors ${
                   active
                     ? 'bg-[var(--p-fg)] text-[var(--p-bg)]'
-                    : 'text-[var(--p-muted)] hover:text-[var(--p-fg)]'
+                    : 'text-[var(--p-muted)] hover:bg-[var(--p-surface)]/60 hover:text-[var(--p-fg)]'
                 }`}
               >
-                <Icon className={`h-3.5 w-3.5 ${active ? 'text-[var(--brand)]' : ''}`} />
+                <Icon className="h-3.5 w-3.5" />
                 <span>{label}</span>
                 {count > 0 && (
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[9.5px] ${
-                      active
-                        ? 'bg-[var(--p-bg)]/20 text-[var(--p-bg)]'
-                        : 'bg-[var(--p-surface)] text-[var(--p-muted)]'
+                    className={`font-mono text-[10px] tabular-nums ${
+                      active ? 'opacity-70' : 'text-[var(--p-muted)]/70'
                     }`}
                   >
                     {count}
@@ -380,7 +378,7 @@ export function MusicDiscoveryHub({
           })}
         </div>
 
-        {/* Country Selector (applies to Top Country, Daily Discover, Mixed For You) */}
+        {/* Region Selector (Typographic ISO Codes) */}
         <div className="flex flex-wrap items-center gap-1">
           {COUNTRIES.map((c) => {
             const active = c.code === country;
@@ -390,14 +388,13 @@ export function MusicDiscoveryHub({
                 type="button"
                 onClick={() => onChangeCountry(c.code)}
                 title={lang === 'id' ? c.labelId : c.labelEn}
-                className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 font-mono text-[10.5px] transition-colors ${
+                className={`inline-flex h-7 items-center rounded-full px-2.5 font-mono text-[10.5px] tracking-wider transition-colors ${
                   active
-                    ? 'border-[var(--brand-text)]/60 bg-[var(--p-surface)] text-[var(--p-fg)]'
-                    : 'border-[var(--p-border)] bg-[var(--p-card)] text-[var(--p-muted)] hover:text-[var(--p-fg)]'
+                    ? 'bg-[var(--p-surface)] font-medium text-[var(--p-fg)]'
+                    : 'text-[var(--p-muted)] hover:text-[var(--p-fg)]'
                 }`}
               >
-                <span>{c.flag}</span>
-                <span className="hidden sm:inline">{c.code}</span>
+                {c.short}
               </button>
             );
           })}
@@ -406,11 +403,11 @@ export function MusicDiscoveryHub({
 
       {/* =================== TAB 1: TOP MUSIC BY COUNTRY =================== */}
       {activeTab === 'top' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)] px-5 py-4">
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-[17px] font-semibold text-[var(--p-fg)]">
-                {selectedCountryOption.flag} {t.discovery.topCountryTitle}
+                {t.discovery.topCountryTitle}
               </h3>
               <p className="font-mono text-[11px] text-[var(--p-muted)]">
                 {t.discovery.topCountrySubtitle} {selectedCountryLabel}
@@ -429,12 +426,12 @@ export function MusicDiscoveryHub({
           </div>
 
           {loadingCharts ? (
-            <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)] py-16 font-mono text-[12px] text-[var(--p-muted)]">
+            <div className="flex items-center justify-center gap-2.5 py-16 font-mono text-[12px] text-[var(--p-muted)]">
               <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-text)]" />
               <span>{t.discovery.loadingFeed}</span>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-x-4">
               {charts.map((track, idx) => renderYtmTrackCard(track, idx + 1))}
             </div>
           )}
@@ -443,8 +440,8 @@ export function MusicDiscoveryHub({
 
       {/* =================== TAB 2: LAST YOU PLAY =================== */}
       {activeTab === 'recent' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)] px-5 py-4">
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-[17px] font-semibold text-[var(--p-fg)]">
                 {t.discovery.lastPlayedTitle}
@@ -466,7 +463,7 @@ export function MusicDiscoveryHub({
                 <button
                   type="button"
                   onClick={onClearHistory}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card-deep)] px-3.5 font-mono text-[11px] text-[var(--p-muted)] hover:border-red-400/40 hover:text-red-400"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--p-border)] px-3.5 font-mono text-[11px] text-[var(--p-muted)] transition-colors hover:border-red-400/40 hover:text-red-400"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>{t.discovery.clearHistory}</span>
@@ -476,11 +473,11 @@ export function MusicDiscoveryHub({
           </div>
 
           {lastPlayed.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--p-border)] bg-[var(--p-card)]/50 px-6 py-14 text-center text-[13.5px] text-[var(--p-muted)]">
+            <div className="rounded-xl border border-dashed border-[var(--p-border)] px-6 py-14 text-center text-[13.5px] text-[var(--p-muted)]">
               {t.discovery.lastPlayedEmpty}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-x-4">
               {lastPlayed.map((item) => {
                 const isCurrent = activeTrackId === item.id;
                 const isLoading = loadingTrackId === item.id;
@@ -490,10 +487,10 @@ export function MusicDiscoveryHub({
                 return (
                   <div
                     key={item.id}
-                    className={`group flex items-center gap-3 rounded-2xl border p-3 transition-colors ${
+                    className={`group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${
                       isCurrent
-                        ? 'border-[var(--brand-text)]/60 bg-[var(--p-surface)]'
-                        : 'border-[var(--p-border)] bg-[var(--p-card)] hover:border-[var(--p-fg)]/25'
+                        ? 'border-[var(--brand-text)]/45 bg-[var(--p-surface)]/80'
+                        : 'border-transparent hover:border-[var(--p-border)] hover:bg-[var(--p-card)]'
                     }`}
                   >
                     <button
@@ -577,8 +574,8 @@ export function MusicDiscoveryHub({
 
       {/* =================== TAB 3: YOUR DAILY DISCOVER =================== */}
       {activeTab === 'daily' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)] px-5 py-4">
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-[17px] font-semibold text-[var(--p-fg)]">
                 {t.discovery.dailyDiscoverTitle}
@@ -592,7 +589,7 @@ export function MusicDiscoveryHub({
                 type="button"
                 disabled={loadingDiscover}
                 onClick={() => setDiscoverSeed((s) => s + 1)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card-deep)] px-3.5 font-mono text-[11px] text-[var(--p-fg)] hover:border-[var(--brand-text)]/50 disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--p-border)] px-3.5 font-mono text-[11px] text-[var(--p-fg)] transition-colors hover:border-[var(--p-fg)]/35 disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loadingDiscover ? 'animate-spin' : ''}`} />
                 <span>{t.discovery.refreshDiscover}</span>
@@ -611,12 +608,12 @@ export function MusicDiscoveryHub({
           </div>
 
           {loadingDiscover ? (
-            <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)] py-16 font-mono text-[12px] text-[var(--p-muted)]">
+            <div className="flex items-center justify-center gap-2.5 py-16 font-mono text-[12px] text-[var(--p-muted)]">
               <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-text)]" />
               <span>{t.discovery.loadingFeed}</span>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-1.5 md:grid-cols-2 md:gap-x-4">
               {discover.map((track) => renderYtmTrackCard(track))}
             </div>
           )}
@@ -626,7 +623,7 @@ export function MusicDiscoveryHub({
       {/* =================== TAB 4: MIXED FOR YOU =================== */}
       {activeTab === 'mixes' && (
         <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)] px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-[17px] font-semibold text-[var(--p-fg)]">
                 {t.discovery.mixedForYouTitle}
@@ -638,7 +635,7 @@ export function MusicDiscoveryHub({
           </div>
 
           {loadingMixes ? (
-            <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)] py-16 font-mono text-[12px] text-[var(--p-muted)]">
+            <div className="flex items-center justify-center gap-2.5 py-16 font-mono text-[12px] text-[var(--p-muted)]">
               <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-text)]" />
               <span>{t.discovery.loadingFeed}</span>
             </div>

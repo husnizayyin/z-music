@@ -215,10 +215,10 @@ export function PlaylistDrawer({
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[13px] font-medium text-[var(--p-fg)]">
-                            no track spinning yet
+                            {t.drawer.idleTrackTitle}
                           </p>
                           <p className="truncate font-mono text-[10.5px] text-[var(--p-muted)]">
-                            pick a banger to start streaming
+                            {t.drawer.idleTrackSubtitle}
                           </p>
                         </div>
                       </div>
