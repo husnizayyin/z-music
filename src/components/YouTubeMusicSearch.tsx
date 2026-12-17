@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Disc3, Link2, Loader2, Music2, Play, Search, X } from 'lucide-react';
+import {
+  Check,
+  Disc3,
+  Link2,
+  ListPlus,
+  Loader2,
+  Music2,
+  Play,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   extractYouTubeVideoId,
@@ -11,11 +22,14 @@ interface YouTubeMusicSearchProps {
   isOpen: boolean;
   onClose: () => void;
   activeTrackId: string;
+  activePlaylistName: string;
   defaultTrack: ActiveTrack;
   recentTracks: ActiveTrack[];
   isLoadingTrackId: string | null;
   onSelectLocalDefault: () => void;
   onSelectYtmTrack: (item: YtmSearchResult) => void;
+  onAddYtmToQueue: (item: YtmSearchResult) => void;
+  onAddYtmToPlaylist: (item: YtmSearchResult) => void;
   onSelectRecentTrack: (track: ActiveTrack) => void;
 }
 
@@ -34,11 +48,14 @@ export function YouTubeMusicSearch({
   isOpen,
   onClose,
   activeTrackId,
+  activePlaylistName,
   defaultTrack,
   recentTracks,
   isLoadingTrackId,
   onSelectLocalDefault,
   onSelectYtmTrack,
+  onAddYtmToQueue,
+  onAddYtmToPlaylist,
   onSelectRecentTrack,
 }: YouTubeMusicSearchProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,8 +64,9 @@ export function YouTubeMusicSearch({
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+  const [queuedFlash, setQueuedFlash] = useState<Record<string, boolean>>({});
+  const [playlistFlash, setPlaylistFlash] = useState<Record<string, boolean>>({});
 
-  // Autofocus input & handle Escape
   useEffect(() => {
     if (!isOpen) return;
     const t = window.setTimeout(() => inputRef.current?.focus(), 60);
@@ -71,7 +89,6 @@ export function YouTubeMusicSearch({
     setHasSearched(true);
 
     try {
-      // Check if the user pasted a direct YouTube Music / YouTube URL
       const directVideoId = extractYouTubeVideoId(term);
       if (directVideoId) {
         const res = await fetch(`/api/ytm/track?videoId=${encodeURIComponent(directVideoId)}`);
@@ -102,6 +119,22 @@ export function YouTubeMusicSearch({
     void runSearch(query);
   };
 
+  const triggerQueueAdd = (item: YtmSearchResult) => {
+    onAddYtmToQueue(item);
+    setQueuedFlash((prev) => ({ ...prev, [item.videoId]: true }));
+    window.setTimeout(() => {
+      setQueuedFlash((prev) => ({ ...prev, [item.videoId]: false }));
+    }, 1500);
+  };
+
+  const triggerPlaylistAdd = (item: YtmSearchResult) => {
+    onAddYtmToPlaylist(item);
+    setPlaylistFlash((prev) => ({ ...prev, [item.videoId]: true }));
+    window.setTimeout(() => {
+      setPlaylistFlash((prev) => ({ ...prev, [item.videoId]: false }));
+    }, 1500);
+  };
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -122,7 +155,7 @@ export function YouTubeMusicSearch({
             exit={{ opacity: 0, y: 10, scale: 0.98 }}
             transition={{ duration: 0.2 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[82vh] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)] shadow-2xl"
+            className="flex max-h-[82vh] w-full max-w-[700px] flex-col overflow-hidden rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)] shadow-2xl"
           >
             {/* Header + Search Input */}
             <div className="border-b border-[var(--p-border)] p-4 sm:p-5">
@@ -146,6 +179,8 @@ export function YouTubeMusicSearch({
                   <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--p-muted)]" />
                   <input
                     ref={inputRef}
+                    id="ytm-search-input"
+                    name="ytmSearch"
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
@@ -158,11 +193,7 @@ export function YouTubeMusicSearch({
                   disabled={isSearching || !query.trim()}
                   className="inline-flex h-11 min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--p-fg)] px-5 font-mono text-[12px] font-medium text-[var(--p-bg)] transition-opacity disabled:opacity-50"
                 >
-                  {isSearching ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <span>Cari</span>
-                  )}
+                  {isSearching ? <Loader2 className="h-4 w-4 animate-spin" /> : <span>Cari</span>}
                 </button>
               </form>
 
@@ -192,7 +223,6 @@ export function YouTubeMusicSearch({
                 </div>
               )}
 
-              {/* Search Results */}
               {isSearching ? (
                 <div className="flex flex-col items-center justify-center gap-3 py-12 font-mono text-[12px] text-[var(--p-muted)]">
                   <Loader2 className="h-5 w-5 animate-spin text-[var(--brand-text)]" />
@@ -207,57 +237,112 @@ export function YouTubeMusicSearch({
                     {results.map((item) => {
                       const isCurrent = activeTrackId === `yt-${item.videoId}`;
                       const isLoadingThis = isLoadingTrackId === item.videoId;
+                      const isQueued = Boolean(queuedFlash[item.videoId]);
+                      const isAddedPlaylist = Boolean(playlistFlash[item.videoId]);
+
                       return (
-                        <button
+                        <div
                           key={item.videoId}
-                          type="button"
-                          disabled={Boolean(isLoadingTrackId)}
-                          onClick={() => onSelectYtmTrack(item)}
-                          className={`group flex w-full items-center gap-3.5 rounded-xl border p-2.5 text-left transition-colors ${
+                          className={`group flex items-center gap-2.5 rounded-xl border p-2 transition-colors ${
                             isCurrent
                               ? 'border-[var(--brand-text)]/50 bg-[var(--p-surface)]'
                               : 'border-transparent hover:border-[var(--p-border)] hover:bg-[var(--p-card-deep)]'
                           }`}
                         >
-                          <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[var(--p-border)] bg-[var(--p-surface)]">
-                            {item.thumbnail ? (
-                              <img
-                                src={item.thumbnail}
-                                alt={item.title}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center">
-                                <Disc3 className="h-5 w-5 text-[var(--p-muted)]" />
-                              </div>
-                            )}
-                            <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
-                              {isLoadingThis ? (
-                                <Loader2 className="h-4 w-4 animate-spin text-white" />
+                          <button
+                            type="button"
+                            disabled={Boolean(isLoadingTrackId)}
+                            onClick={() => onSelectYtmTrack(item)}
+                            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                          >
+                            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[var(--p-border)] bg-[var(--p-surface)]">
+                              {item.thumbnail ? (
+                                <img
+                                  src={item.thumbnail}
+                                  alt={item.title}
+                                  className="h-full w-full object-cover"
+                                />
                               ) : (
-                                <Play className="h-4 w-4 text-white" />
+                                <div className="flex h-full w-full items-center justify-center">
+                                  <Disc3 className="h-5 w-5 text-[var(--p-muted)]" />
+                                </div>
                               )}
+                              <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
+                                {isLoadingThis ? (
+                                  <Loader2 className="h-4 w-4 animate-spin text-white" />
+                                ) : (
+                                  <Play className="h-4 w-4 text-white" />
+                                )}
+                              </div>
                             </div>
-                          </div>
 
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-[14px] font-medium text-[var(--p-fg)]">
-                              {item.title}
-                            </p>
-                            <p className="truncate text-[12px] text-[var(--p-muted)]">
-                              {item.artist}
-                              {item.album ? ` · ${item.album}` : ''}
-                            </p>
-                          </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[14px] font-medium text-[var(--p-fg)]">
+                                {item.title}
+                              </p>
+                              <p className="truncate text-[12px] text-[var(--p-muted)]">
+                                {item.artist}
+                                {item.album ? ` · ${item.album}` : ''}
+                                {item.durationText !== '—' ? ` · ${item.durationText}` : ''}
+                              </p>
+                            </div>
+                          </button>
 
-                          <div className="flex shrink-0 items-center gap-2 font-mono text-[11px] text-[var(--p-muted)]">
-                            {isLoadingThis ? (
-                              <span className="text-[var(--brand-text)]">Memuat lirik…</span>
-                            ) : (
-                              <span>{item.durationText}</span>
-                            )}
-                          </div>
-                        </button>
+                          {/* Queue & Playlist Action Buttons */}
+                          {isLoadingThis ? (
+                            <span className="shrink-0 pr-2 font-mono text-[11px] text-[var(--brand-text)]">
+                              Memuat…
+                            </span>
+                          ) : (
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => triggerQueueAdd(item)}
+                                title="Tambahkan ke Next to Play"
+                                className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 font-mono text-[10px] transition-colors ${
+                                  isQueued
+                                    ? 'border-[var(--brand-text)] bg-[var(--brand)]/15 text-[var(--brand-text)]'
+                                    : 'border-[var(--p-border)] bg-[var(--p-card)] text-[var(--p-muted)] hover:border-[var(--p-fg)]/35 hover:text-[var(--p-fg)]'
+                                }`}
+                              >
+                                {isQueued ? (
+                                  <>
+                                    <Check className="h-3 w-3" />
+                                    <span>Queued</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ListPlus className="h-3 w-3" />
+                                    <span className="hidden sm:inline">Next</span>
+                                  </>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => triggerPlaylistAdd(item)}
+                                title={`Simpan ke playlist "${activePlaylistName}"`}
+                                className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 font-mono text-[10px] transition-colors ${
+                                  isAddedPlaylist
+                                    ? 'border-[var(--brand-text)] bg-[var(--brand)]/15 text-[var(--brand-text)]'
+                                    : 'border-[var(--p-border)] bg-[var(--p-card)] text-[var(--p-muted)] hover:border-[var(--p-fg)]/35 hover:text-[var(--p-fg)]'
+                                }`}
+                              >
+                                {isAddedPlaylist ? (
+                                  <>
+                                    <Check className="h-3 w-3" />
+                                    <span>Saved</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus className="h-3 w-3" />
+                                    <span className="hidden sm:inline">Playlist</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -276,7 +361,6 @@ export function YouTubeMusicSearch({
                 </p>
 
                 <div className="space-y-1.5">
-                  {/* Local MP3 Default Track */}
                   <button
                     type="button"
                     onClick={onSelectLocalDefault}
@@ -333,7 +417,12 @@ export function YouTubeMusicSearch({
                             {recent.title}
                           </p>
                           <p className="truncate text-[12px] text-[var(--p-muted)]">
-                            {recent.artist} · {recent.lyricsSynced ? 'Synced Lyrics' : 'Lyrics'}
+                            {recent.artist} ·{' '}
+                            {recent.lyricsSource === 'ytm-native'
+                              ? 'YTM Lyrics'
+                              : recent.lyricsSynced
+                                ? 'Synced LRC'
+                                : 'Lyrics'}
                           </p>
                         </div>
                         <span className="rounded-full border border-[var(--p-border)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--p-muted)]">
@@ -346,9 +435,9 @@ export function YouTubeMusicSearch({
                 <div className="mt-4 flex items-center gap-2 rounded-xl border border-[var(--p-border)] bg-[var(--p-card-deep)] px-3.5 py-2.5 font-mono text-[11px] text-[var(--p-muted)]">
                   <Link2 className="h-3.5 w-3.5 shrink-0 text-[var(--brand-text)]" />
                   <span>
-                    Tips: kamu juga bisa langsung paste link{' '}
-                    <span className="text-[var(--p-fg)]">music.youtube.com/watch?v=...</span> di
-                    kolom pencarian di atas.
+                    Tips: klik <span className="text-[var(--p-fg)]">+ Next</span> untuk antre lagu
+                    berikutnya, atau <span className="text-[var(--p-fg)]">+ Playlist</span> untuk
+                    simpan ke daftar putar.
                   </span>
                 </div>
               </div>

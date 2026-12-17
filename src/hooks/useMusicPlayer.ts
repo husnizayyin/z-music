@@ -65,14 +65,23 @@ function loadYouTubeIframeApi(): Promise<void> {
   return ytApiPromise;
 }
 
-export function useMusicPlayer(track: ActiveTrack) {
+export function useMusicPlayer(
+  track: ActiveTrack,
+  options?: { onTrackEnded?: () => void; autoPlayToken?: number }
+) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const ytContainerRef = useRef<HTMLDivElement>(null);
   const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const ytReadyRef = useRef(false);
-  const pendingYtActionRef = useRef<{ videoId: string; autoPlay: boolean; startAt?: number } | null>(null);
+  const pendingYtActionRef = useRef<{
+    videoId: string;
+    autoPlay: boolean;
+    startAt?: number;
+  } | null>(null);
   const isLoopingRef = useRef(false);
   const isMutedRef = useRef(false);
+  const onTrackEndedRef = useRef(options?.onTrackEnded);
+  onTrackEndedRef.current = options?.onTrackEnded;
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -86,7 +95,6 @@ export function useMusicPlayer(track: ActiveTrack) {
   isLoopingRef.current = isLooping;
   isMutedRef.current = isMuted;
 
-  // Ensure YouTube IFrame Player is initialized when a YouTube track is selected
   const ensureYtPlayer = useCallback(async (videoId: string, autoPlay: boolean, startAt = 0) => {
     setPlaybackError(null);
     setIsBuffering(true);
@@ -163,6 +171,7 @@ export function useMusicPlayer(track: ActiveTrack) {
             } else {
               setIsPlaying(false);
               setIsBuffering(false);
+              onTrackEndedRef.current?.();
             }
           }
         },
@@ -181,14 +190,13 @@ export function useMusicPlayer(track: ActiveTrack) {
     });
   }, []);
 
-  // React to active track switches
+  // React to active track switches (or autoPlayToken bumps when switching to local track from queue)
   useEffect(() => {
     setPlaybackError(null);
     setCurrentTime(0);
     setDuration(track.duration || 200);
 
     if (track.source === 'local') {
-      // Pause YouTube player if active
       if (ytPlayerRef.current && ytReadyRef.current) {
         try {
           ytPlayerRef.current.pauseVideo();
@@ -196,20 +204,27 @@ export function useMusicPlayer(track: ActiveTrack) {
           // ignore
         }
       }
-      setIsPlaying(false);
       setIsBuffering(false);
       if (audioRef.current) {
         audioRef.current.currentTime = 0;
+        if ((options?.autoPlayToken ?? 0) > 0) {
+          setHasInteracted(true);
+          audioRef.current
+            .play()
+            .then(() => setIsPlaying(true))
+            .catch(() => setIsPlaying(false));
+        } else {
+          setIsPlaying(false);
+        }
       }
     } else if (track.source === 'youtube' && track.videoId) {
-      // Pause local MP3 if active
       if (audioRef.current && !audioRef.current.paused) {
         audioRef.current.pause();
       }
       setHasInteracted(true);
       void ensureYtPlayer(track.videoId, true, 0);
     }
-  }, [track.id, track.source, track.videoId, track.duration, ensureYtPlayer]);
+  }, [track.id, track.source, track.videoId, track.duration, options?.autoPlayToken, ensureYtPlayer]);
 
   // Smooth RAF time polling while playing
   useEffect(() => {
@@ -234,7 +249,6 @@ export function useMusicPlayer(track: ActiveTrack) {
     return () => cancelAnimationFrame(raf);
   }, [isPlaying, track.source]);
 
-  // Sync mute state
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.muted = isMuted;
@@ -321,7 +335,6 @@ export function useMusicPlayer(track: ActiveTrack) {
     [duration, track.duration, track.source, track.videoId, ensureYtPlayer]
   );
 
-  // Cleanup YouTube player on unmount
   useEffect(() => {
     return () => {
       if (ytPlayerRef.current) {

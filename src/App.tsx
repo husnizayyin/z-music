@@ -1,13 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUpRight,
+  ChevronRight,
   CloudRain,
   Disc3,
+  ListMusic,
   Loader2,
+  Minus,
   Moon,
   Pause,
   Play,
+  Plus,
   Repeat,
   Search,
   SkipBack,
@@ -25,6 +29,7 @@ import { HeroAtmosphere, type WeatherScene } from './components/HeroAtmosphere';
 import { VaporText } from './components/VaporText';
 import { SectionDividerTicks } from './components/SectionDividerTicks';
 import { YouTubeMusicSearch } from './components/YouTubeMusicSearch';
+import { PlaylistDrawer } from './components/PlaylistDrawer';
 import {
   CURATED_SNIPPETS,
   LYRICS_TIMELINE,
@@ -36,6 +41,9 @@ import {
   buildCuratedSnippets,
   type ActiveTrack,
   type LyricLine,
+  type LyricsSource,
+  type Playlist,
+  type PlaylistItem,
   type YtmSearchResult,
 } from './types/music';
 
@@ -51,6 +59,15 @@ const WEATHER_META: Record<
   godrays: { label: 'God Rays', desc: 'Volumetric Light', Icon: Sun },
 };
 
+const LYRICS_SOURCE_LABEL: Record<LyricsSource, string> = {
+  'local-vtt': 'Verified VTT',
+  'lrclib-exact': 'Synced LRC · Exact',
+  'lrclib-synced': 'Synced LRC',
+  'ytm-native': 'YouTube Music Lyrics',
+  'lrclib-plain': 'Plain Lyrics',
+  none: 'Instrumental / No Lyrics',
+};
+
 const DEFAULT_LOCAL_TRACK: ActiveTrack = {
   id: 'local-dunia-yang-nanti',
   source: 'local',
@@ -62,11 +79,100 @@ const DEFAULT_LOCAL_TRACK: ActiveTrack = {
   audioSrc: songAudio,
   lyrics: LYRICS_TIMELINE,
   lyricsSynced: true,
+  lyricsSource: 'local-vtt',
   snippets: CURATED_SNIPPETS,
   closingQuote: SONG_META.closingQuote,
 };
 
+const STARTER_PLAYLIST_ITEMS: PlaylistItem[] = [
+  {
+    id: DEFAULT_LOCAL_TRACK.id,
+    source: 'local',
+    title: 'Dunia Yang Nanti',
+    artist: 'Raim Laode',
+    album: 'Offline MP3 Asset',
+    durationSec: 201,
+    durationText: '3:21',
+  },
+  {
+    id: 'yt-M2QKS9tte9g',
+    source: 'youtube',
+    videoId: 'M2QKS9tte9g',
+    title: 'Komang',
+    artist: 'Raim Laode',
+    album: 'Komang',
+    durationSec: 223,
+    durationText: '3:43',
+    thumbnail: 'https://i.ytimg.com/vi/M2QKS9tte9g/hqdefault.jpg',
+  },
+  {
+    id: 'yt-E7kHvjvU6JY',
+    source: 'youtube',
+    videoId: 'E7kHvjvU6JY',
+    title: 'Hati-Hati di Jalan',
+    artist: 'Tulus',
+    album: 'Manusia',
+    durationSec: 242,
+    durationText: '4:02',
+    thumbnail: 'https://i.ytimg.com/vi/E7kHvjvU6JY/hqdefault.jpg',
+  },
+  {
+    id: 'yt-kA-G2jB5tT4',
+    source: 'youtube',
+    videoId: 'kA-G2jB5tT4',
+    title: 'Bertaut',
+    artist: 'Nadin Amizah',
+    album: 'Selamat Ulang Tahun',
+    durationSec: 316,
+    durationText: '5:16',
+    thumbnail: 'https://i.ytimg.com/vi/kA-G2jB5tT4/hqdefault.jpg',
+  },
+];
+
+const INITIAL_PLAYLISTS: Playlist[] = [
+  {
+    id: 'pl-pilihan',
+    name: 'Pilihan Indonesia',
+    description: 'Lagu pilihan siap putar',
+    isSystem: true,
+    items: STARTER_PLAYLIST_ITEMS,
+  },
+  {
+    id: 'pl-favorit',
+    name: 'Favorit Saya',
+    description: 'Daftar putar pribadi',
+    items: [STARTER_PLAYLIST_ITEMS[0]],
+  },
+];
+
+const STORAGE_PLAYLISTS_KEY = 'lyrics_showcase_playlists_v1';
+const STORAGE_QUEUE_KEY = 'lyrics_showcase_queue_v1';
+
 const DEFAULT_PREVIEW_INDICES = [1, 8, 11, 13, 16, 18, 25, 36, 38];
+
+function loadStoredPlaylists(): Playlist[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_PLAYLISTS_KEY);
+    if (!raw) return INITIAL_PLAYLISTS;
+    const parsed = JSON.parse(raw) as Playlist[];
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  } catch {
+    // ignore storage errors
+  }
+  return INITIAL_PLAYLISTS;
+}
+
+function loadStoredQueue(): PlaylistItem[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_QUEUE_KEY);
+    if (!raw) return STARTER_PLAYLIST_ITEMS.slice(1);
+    const parsed = JSON.parse(raw) as PlaylistItem[];
+    if (Array.isArray(parsed)) return parsed;
+  } catch {
+    // ignore storage errors
+  }
+  return STARTER_PLAYLIST_ITEMS.slice(1);
+}
 
 export default function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
@@ -74,141 +180,76 @@ export default function App() {
   const [autoMood, setAutoMood] = useState(true);
 
   const [activeTrack, setActiveTrack] = useState<ActiveTrack>(DEFAULT_LOCAL_TRACK);
+  const [autoPlayToken, setAutoPlayToken] = useState(0);
   const [recentTracks, setRecentTracks] = useState<ActiveTrack[]>([]);
+
+  // Playlists & Next to Play Queue
+  const [playlists, setPlaylists] = useState<Playlist[]>(loadStoredPlaylists);
+  const [activePlaylistId, setActivePlaylistId] = useState<string>('pl-favorit');
+  const [queue, setQueue] = useState<PlaylistItem[]>(loadStoredQueue);
+
+  // Drawers / Modals
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isPlaylistOpen, setIsPlaylistOpen] = useState(false);
   const [loadingTrackId, setLoadingTrackId] = useState<string | null>(null);
+
+  // Lyrics sync offset (seconds, user-adjustable -5s to +5s)
+  const [syncOffset, setSyncOffset] = useState(0);
 
   // Idle preview rotation before playback starts
   const [previewStep, setPreviewStep] = useState(0);
   const [previewPaused, setPreviewPaused] = useState(false);
 
-  const player = useMusicPlayer(activeTrack);
-
-  // Sync dark class on <html>
+  // Persist playlists & queue
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') root.classList.add('dark');
-    else root.classList.remove('dark');
-  }, [theme]);
-
-  const toggleTheme = (e: React.MouseEvent<HTMLButtonElement>) => {
-    const nextTheme = theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.style.setProperty('--theme-x', `${e.clientX}px`);
-    document.documentElement.style.setProperty('--theme-y', `${e.clientY}px`);
-
-    const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => void;
-    };
-
-    if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      doc.startViewTransition(() => setTheme(nextTheme));
-    } else {
-      setTheme(nextTheme);
+    try {
+      localStorage.setItem(STORAGE_PLAYLISTS_KEY, JSON.stringify(playlists));
+    } catch {
+      // ignore
     }
-  };
+  }, [playlists]);
 
-  // Preview indices for current track
-  const previewIndices = useMemo(() => {
-    if (activeTrack.id === DEFAULT_LOCAL_TRACK.id) return DEFAULT_PREVIEW_INDICES;
-    const vocalIndices = activeTrack.lyrics
-      .map((l, idx) => (!l.isInstrumental ? idx : -1))
-      .filter((idx) => idx >= 0);
-    return vocalIndices.length > 0 ? vocalIndices.slice(0, 10) : [0];
-  }, [activeTrack]);
-
-  // Idle lyric rotation before playback starts
   useEffect(() => {
-    if (player.hasInteracted || previewPaused) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    try {
+      localStorage.setItem(STORAGE_QUEUE_KEY, JSON.stringify(queue));
+    } catch {
+      // ignore
+    }
+  }, [queue]);
 
-    const id = window.setInterval(() => {
-      setPreviewStep((prev) => (prev + 1) % previewIndices.length);
-    }, 3800);
-    return () => window.clearInterval(id);
-  }, [player.hasInteracted, previewPaused, previewIndices.length]);
+  // Ref for auto-playing next track in queue when current track ends
+  const playNextInQueueRef = useRef<() => void>(() => {});
 
-  // Active lyric line index
-  const activeIndex = useMemo(() => {
-    const lines = activeTrack.lyrics;
-    if (lines.length === 0) return 0;
+  const player = useMusicPlayer(activeTrack, {
+    autoPlayToken,
+    onTrackEnded: () => playNextInQueueRef.current(),
+  });
 
-    if (!player.hasInteracted) {
-      return previewIndices[previewStep % previewIndices.length] ?? 0;
+  // Load any PlaylistItem (Local or YouTube Music) & fetch accurate lyrics
+  const loadAndPlayItem = useCallback(async (item: PlaylistItem) => {
+    setSyncOffset(0);
+
+    if (item.source === 'local') {
+      setActiveTrack(DEFAULT_LOCAL_TRACK);
+      setAutoPlayToken((n) => n + 1);
+      setPreviewStep(0);
+      return;
     }
 
-    let idx = 0;
-    for (let i = 0; i < lines.length; i++) {
-      if (player.currentTime >= lines[i].time) {
-        idx = i;
-      } else {
-        break;
-      }
-    }
-    return idx;
-  }, [activeTrack.lyrics, player.hasInteracted, player.currentTime, previewIndices, previewStep]);
+    if (!item.videoId) return;
 
-  const activeLine = activeTrack.lyrics[activeIndex] ?? {
-    id: 'fallback',
-    time: 0,
-    endTime: activeTrack.duration,
-    text: `${activeTrack.title} — ${activeTrack.artist}`,
-    section: 'Now Playing',
-    mood: 'aurora' as const,
-    isInstrumental: true,
-  };
-  const prevLine = activeIndex > 0 ? activeTrack.lyrics[activeIndex - 1] : null;
-  const nextLine =
-    activeIndex < activeTrack.lyrics.length - 1 ? activeTrack.lyrics[activeIndex + 1] : null;
-
-  // Auto-shift atmosphere based on active lyric mood
-  useEffect(() => {
-    if (!autoMood) return;
-    setWeatherScene(activeLine.mood);
-  }, [activeLine.mood, autoMood]);
-
-  const handleSelectWeather = (scene: WeatherScene) => {
-    setAutoMood(false);
-    setWeatherScene(scene);
-  };
-
-  const cycleWeather = () => {
-    setAutoMood(false);
-    setWeatherScene((prev) => {
-      const nextIdx = (WEATHER_ORDER.indexOf(prev) + 1) % WEATHER_ORDER.length;
-      return WEATHER_ORDER[nextIdx];
-    });
-  };
-
-  const jumpLine = useCallback(
-    (delta: number) => {
-      if (!player.hasInteracted) {
-        setPreviewStep((prev) => (prev + delta + previewIndices.length) % previewIndices.length);
-        return;
-      }
-      const targetIdx = Math.max(
-        0,
-        Math.min(activeTrack.lyrics.length - 1, activeIndex + delta)
-      );
-      const target = activeTrack.lyrics[targetIdx];
-      if (target) {
-        void player.seekTo(target.time, player.isPlaying);
-      }
-    },
-    [player, previewIndices.length, activeTrack.lyrics, activeIndex]
-  );
-
-  // Select a track from YouTube Music search results & fetch its synced lyrics
-  const handleSelectYtmTrack = async (item: YtmSearchResult) => {
-    setLoadingTrackId(item.videoId);
+    setLoadingTrackId(item.id);
     try {
       const params = new URLSearchParams({
         title: item.title,
         artist: item.artist,
         duration: String(item.durationSec || 0),
+        videoId: item.videoId,
       });
       const res = await fetch(`/api/ytm/lyrics?${params.toString()}`);
       const data = (await res.json()) as {
         synced?: boolean;
+        source?: LyricsSource;
         lines?: LyricLine[];
       };
 
@@ -245,28 +286,220 @@ export default function App() {
         youtubeUrl: `https://music.youtube.com/watch?v=${item.videoId}`,
         lyrics: lines,
         lyricsSynced: Boolean(data.synced),
+        lyricsSource: data.source || 'none',
         snippets: buildCuratedSnippets(lines),
         closingQuote,
       };
 
       setActiveTrack(nextTrack);
       setPreviewStep(0);
-      setRecentTracks((prev) => [nextTrack, ...prev.filter((t) => t.id !== nextTrack.id)].slice(0, 8));
-      setIsSearchOpen(false);
+      setRecentTracks((prev) =>
+        [nextTrack, ...prev.filter((t) => t.id !== nextTrack.id)].slice(0, 8)
+      );
     } finally {
       setLoadingTrackId(null);
     }
+  }, []);
+
+  const playNextInQueue = useCallback(() => {
+    if (queue.length === 0) return;
+    const [nextItem, ...rest] = queue;
+    setQueue(rest);
+    void loadAndPlayItem(nextItem);
+  }, [queue, loadAndPlayItem]);
+
+  playNextInQueueRef.current = playNextInQueue;
+
+  const ytmResultToPlaylistItem = (item: YtmSearchResult): PlaylistItem => ({
+    id: `yt-${item.videoId}`,
+    source: 'youtube',
+    videoId: item.videoId,
+    title: item.title,
+    artist: item.artist,
+    album: item.album,
+    durationSec: item.durationSec,
+    durationText: item.durationText,
+    thumbnail: item.thumbnail,
+  });
+
+  const handleSelectYtmTrack = async (item: YtmSearchResult) => {
+    await loadAndPlayItem(ytmResultToPlaylistItem(item));
+    setIsSearchOpen(false);
   };
 
-  // Global keyboard shortcuts: Cmd/Ctrl+K (Search), Space (Play/Pause), Left/Right (Prev/Next line)
+  const handleAddToQueue = (item: PlaylistItem) => {
+    setQueue((prev) => [...prev, item]);
+  };
+
+  const handleAddYtmToPlaylist = (item: YtmSearchResult) => {
+    const plItem = ytmResultToPlaylistItem(item);
+    setPlaylists((prev) =>
+      prev.map((pl) => {
+        if (pl.id !== activePlaylistId) return pl;
+        if (pl.items.some((existing) => existing.id === plItem.id)) return pl;
+        return { ...pl, items: [...pl.items, plItem] };
+      })
+    );
+  };
+
+  const handlePlayPlaylist = (playlist: Playlist) => {
+    if (playlist.items.length === 0) return;
+    const [first, ...rest] = playlist.items;
+    setQueue(rest);
+    void loadAndPlayItem(first);
+    setIsPlaylistOpen(false);
+  };
+
+  const handleCreatePlaylist = (name: string) => {
+    const id = `pl-${Date.now()}`;
+    const created: Playlist = { id, name, items: [] };
+    setPlaylists((prev) => [...prev, created]);
+    setActivePlaylistId(id);
+  };
+
+  const handleDeletePlaylist = (id: string) => {
+    setPlaylists((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      if (activePlaylistId === id && next[0]) {
+        setActivePlaylistId(next[0].id);
+      }
+      return next;
+    });
+  };
+
+  const handleMoveQueueItem = (index: number, direction: -1 | 1) => {
+    setQueue((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(target, 0, moved);
+      return copy;
+    });
+  };
+
+  // Sync dark class on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+  }, [theme]);
+
+  const toggleTheme = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.style.setProperty('--theme-x', `${e.clientX}px`);
+    document.documentElement.style.setProperty('--theme-y', `${e.clientY}px`);
+
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => void;
+    };
+
+    if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      doc.startViewTransition(() => setTheme(nextTheme));
+    } else {
+      setTheme(nextTheme);
+    }
+  };
+
+  const previewIndices = useMemo(() => {
+    if (activeTrack.id === DEFAULT_LOCAL_TRACK.id) return DEFAULT_PREVIEW_INDICES;
+    const vocalIndices = activeTrack.lyrics
+      .map((l, idx) => (!l.isInstrumental ? idx : -1))
+      .filter((idx) => idx >= 0);
+    return vocalIndices.length > 0 ? vocalIndices.slice(0, 10) : [0];
+  }, [activeTrack]);
+
+  useEffect(() => {
+    if (player.hasInteracted || previewPaused) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const id = window.setInterval(() => {
+      setPreviewStep((prev) => (prev + 1) % previewIndices.length);
+    }, 3800);
+    return () => window.clearInterval(id);
+  }, [player.hasInteracted, previewPaused, previewIndices.length]);
+
+  // Effective synced time with user syncOffset
+  const effectiveTime = Math.max(0, player.currentTime + syncOffset);
+
+  const activeIndex = useMemo(() => {
+    const lines = activeTrack.lyrics;
+    if (lines.length === 0) return 0;
+
+    if (!player.hasInteracted) {
+      return previewIndices[previewStep % previewIndices.length] ?? 0;
+    }
+
+    let idx = 0;
+    for (let i = 0; i < lines.length; i++) {
+      if (effectiveTime >= lines[i].time) {
+        idx = i;
+      } else {
+        break;
+      }
+    }
+    return idx;
+  }, [activeTrack.lyrics, player.hasInteracted, effectiveTime, previewIndices, previewStep]);
+
+  const activeLine = activeTrack.lyrics[activeIndex] ?? {
+    id: 'fallback',
+    time: 0,
+    endTime: activeTrack.duration,
+    text: `${activeTrack.title} — ${activeTrack.artist}`,
+    section: 'Now Playing',
+    mood: 'aurora' as const,
+    isInstrumental: true,
+  };
+  const prevLine = activeIndex > 0 ? activeTrack.lyrics[activeIndex - 1] : null;
+  const nextLine =
+    activeIndex < activeTrack.lyrics.length - 1 ? activeTrack.lyrics[activeIndex + 1] : null;
+
+  useEffect(() => {
+    if (!autoMood) return;
+    setWeatherScene(activeLine.mood);
+  }, [activeLine.mood, autoMood]);
+
+  const handleSelectWeather = (scene: WeatherScene) => {
+    setAutoMood(false);
+    setWeatherScene(scene);
+  };
+
+  const cycleWeather = () => {
+    setAutoMood(false);
+    setWeatherScene((prev) => {
+      const nextIdx = (WEATHER_ORDER.indexOf(prev) + 1) % WEATHER_ORDER.length;
+      return WEATHER_ORDER[nextIdx];
+    });
+  };
+
+  const jumpLine = useCallback(
+    (delta: number) => {
+      if (!player.hasInteracted) {
+        setPreviewStep((prev) => (prev + delta + previewIndices.length) % previewIndices.length);
+        return;
+      }
+      const targetIdx = Math.max(
+        0,
+        Math.min(activeTrack.lyrics.length - 1, activeIndex + delta)
+      );
+      const target = activeTrack.lyrics[targetIdx];
+      if (target) {
+        void player.seekTo(Math.max(0, target.time - syncOffset), player.isPlaying);
+      }
+    },
+    [player, previewIndices.length, activeTrack.lyrics, activeIndex, syncOffset]
+  );
+
+  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setIsPlaylistOpen(false);
         setIsSearchOpen((open) => !open);
         return;
       }
-      if (isSearchOpen) return;
+      if (isSearchOpen || isPlaylistOpen) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.code === 'Space') {
         e.preventDefault();
@@ -281,9 +514,8 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSearchOpen, player, jumpLine]);
+  }, [isSearchOpen, isPlaylistOpen, player, jumpLine]);
 
-  // Group vocal lines by section for full lyrics view
   const groupedSections = useMemo(() => {
     const groups: { section: string; mood: WeatherScene; lines: LyricLine[] }[] = [];
     for (const line of activeTrack.lyrics) {
@@ -298,12 +530,17 @@ export default function App() {
     return groups;
   }, [activeTrack.lyrics]);
 
+  const activePlaylistName =
+    playlists.find((p) => p.id === activePlaylistId)?.name ?? playlists[0]?.name ?? 'Playlist';
+
+  const nextUpTrack = queue[0] ?? null;
+
   const progressPct =
     player.duration > 0 ? Math.min(100, (player.currentTime / player.duration) * 100) : 0;
 
   return (
     <div className="relative min-h-screen bg-[var(--p-bg)] text-[var(--p-fg)]">
-      {/* Local HTML5 Audio Engine (Offline MP3 Asset) */}
+      {/* Local HTML5 Audio Engine */}
       <audio
         ref={player.audioRef}
         src={DEFAULT_LOCAL_TRACK.audioSrc}
@@ -321,11 +558,16 @@ export default function App() {
           }
         }}
         onEnded={() => {
-          if (activeTrack.source === 'local') player.setIsPlaying(false);
+          if (activeTrack.source === 'local') {
+            player.setIsPlaying(false);
+            if (!player.isLooping) {
+              playNextInQueue();
+            }
+          }
         }}
       />
 
-      {/* Offscreen YouTube IFrame Player Mount (Non-zero 200x200 so browser never throttles audio) */}
+      {/* Offscreen YouTube IFrame Player Mount */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed -right-[260px] -bottom-[260px] h-[200px] w-[200px] opacity-0"
@@ -338,26 +580,64 @@ export default function App() {
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         activeTrackId={activeTrack.id}
+        activePlaylistName={activePlaylistName}
         defaultTrack={DEFAULT_LOCAL_TRACK}
         recentTracks={recentTracks}
-        isLoadingTrackId={loadingTrackId}
+        isLoadingTrackId={loadingTrackId ? loadingTrackId.replace(/^yt-/, '') : null}
         onSelectLocalDefault={() => {
+          setSyncOffset(0);
           setActiveTrack(DEFAULT_LOCAL_TRACK);
+          setAutoPlayToken((n) => n + 1);
           setPreviewStep(0);
           setIsSearchOpen(false);
         }}
         onSelectYtmTrack={(item) => {
           void handleSelectYtmTrack(item);
         }}
+        onAddYtmToQueue={(item) => handleAddToQueue(ytmResultToPlaylistItem(item))}
+        onAddYtmToPlaylist={handleAddYtmToPlaylist}
         onSelectRecentTrack={(track) => {
+          setSyncOffset(0);
           setActiveTrack(track);
           setPreviewStep(0);
           setIsSearchOpen(false);
         }}
       />
 
-      {/* Floating Top Liquid-Glass Pill Navigation (single glass surface — R-10 dose cap) */}
-      <header className="fixed top-4 left-1/2 z-40 w-[calc(100%-2rem)] max-w-[860px] -translate-x-1/2">
+      {/* Playlist & Next to Play Slide-Over Drawer */}
+      <PlaylistDrawer
+        isOpen={isPlaylistOpen}
+        onClose={() => setIsPlaylistOpen(false)}
+        activeTrack={activeTrack}
+        isPlaying={player.isPlaying}
+        loadingItemId={loadingTrackId}
+        queue={queue}
+        playlists={playlists}
+        activePlaylistId={activePlaylistId}
+        onSelectPlaylistId={setActivePlaylistId}
+        onCreatePlaylist={handleCreatePlaylist}
+        onDeletePlaylist={handleDeletePlaylist}
+        onPlayItem={(item) => {
+          setQueue((prev) => prev.filter((q) => q.id !== item.id));
+          void loadAndPlayItem(item);
+        }}
+        onPlayPlaylist={handlePlayPlaylist}
+        onAddToQueue={handleAddToQueue}
+        onRemoveFromQueue={(idx) => setQueue((prev) => prev.filter((_, i) => i !== idx))}
+        onMoveQueueItem={handleMoveQueueItem}
+        onClearQueue={() => setQueue([])}
+        onRemoveFromPlaylist={(plId, itemId) =>
+          setPlaylists((prev) =>
+            prev.map((pl) =>
+              pl.id === plId ? { ...pl, items: pl.items.filter((i) => i.id !== itemId) } : pl
+            )
+          )
+        }
+        onOpenSearch={() => setIsSearchOpen(true)}
+      />
+
+      {/* Floating Top Liquid-Glass Pill Navigation */}
+      <header className="fixed top-4 left-1/2 z-40 w-[calc(100%-2rem)] max-w-[920px] -translate-x-1/2">
         <nav
           aria-label="Navigasi Utama"
           className="ui-glass flex items-center justify-between gap-2 rounded-full px-3 py-2 sm:px-4"
@@ -385,8 +665,8 @@ export default function App() {
                 )}
               </span>
             )}
-            <span className="hidden max-w-[160px] truncate sm:inline">{activeTrack.title}</span>
-            <span className="hidden max-w-[120px] truncate font-mono text-[11px] text-[var(--p-muted)] md:inline">
+            <span className="hidden max-w-[140px] truncate sm:inline">{activeTrack.title}</span>
+            <span className="hidden max-w-[100px] truncate font-mono text-[11px] text-[var(--p-muted)] md:inline">
               · {activeTrack.artist}
             </span>
           </a>
@@ -414,10 +694,24 @@ export default function App() {
             >
               <Search className="h-3.5 w-3.5 text-[var(--brand-text)]" />
               <span className="hidden sm:inline">YouTube Music</span>
-              <span className="sm:hidden">Cari</span>
               <kbd className="hidden rounded border border-[var(--p-border)] px-1 py-0.5 text-[9px] text-[var(--p-muted)] md:inline">
                 ⌘K
               </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsPlaylistOpen(true)}
+              aria-label="Buka Playlist dan Next to Play"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-3 font-mono text-[11px] text-[var(--p-fg)] transition-colors hover:border-[var(--brand-text)]/50"
+            >
+              <ListMusic className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+              <span className="hidden sm:inline">Playlist</span>
+              {queue.length > 0 && (
+                <span className="rounded-full bg-[var(--p-surface)] px-1.5 py-0.5 text-[10px] text-[var(--brand-text)]">
+                  {queue.length}
+                </span>
+              )}
             </button>
 
             <button
@@ -433,7 +727,7 @@ export default function App() {
               ) : (
                 <Play className="h-3.5 w-3.5" />
               )}
-              <span>{player.isPlaying ? 'Pause' : 'Play'}</span>
+              <span className="hidden sm:inline">{player.isPlaying ? 'Pause' : 'Play'}</span>
             </button>
 
             <button
@@ -459,7 +753,6 @@ export default function App() {
       >
         <HeroAtmosphere scene={weatherScene} theme={theme} />
 
-        {/* Architectural vertical framing rails */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 left-1/2 z-[1] w-full max-w-[1200px] -translate-x-1/2 border-x border-[var(--p-rail)]"
@@ -518,14 +811,12 @@ export default function App() {
         </div>
 
         {/* Centerpiece Vapor-In Lyric Showcase */}
-        <div className="relative z-10 mx-auto my-auto flex w-full max-w-[1040px] flex-col items-center py-10 text-center">
-          {/* Previous Lyric Line */}
+        <div className="relative z-10 mx-auto my-auto flex w-full max-w-[1040px] flex-col items-center py-8 text-center">
           <div className="min-h-[28px] text-[14px] font-normal tracking-[-0.01em] text-[var(--p-muted)]/60 transition-opacity duration-500 sm:text-[16px]">
             {prevLine && !prevLine.isInstrumental ? prevLine.text : '\u00A0'}
           </div>
 
-          {/* Active Lyric Line with Per-Character Vapor-In Animation */}
-          <div className="my-5 flex min-h-[120px] items-center justify-center sm:min-h-[168px]">
+          <div className="my-5 flex min-h-[120px] items-center justify-center sm:min-h-[160px]">
             <h1
               key={`${activeTrack.id}-${activeLine.id}-${player.hasInteracted ? 'audio' : previewStep}`}
               className={`max-w-[920px] text-[clamp(30px,5.2vw,66px)] font-semibold leading-[1.08] tracking-[-0.04em] ${
@@ -540,14 +831,12 @@ export default function App() {
             </h1>
           </div>
 
-          {/* Next Lyric Line Preview */}
           <div className="min-h-[28px] text-[14px] font-normal tracking-[-0.01em] text-[var(--p-muted)]/55 transition-opacity duration-500 sm:text-[16px]">
             {nextLine && !nextLine.isInstrumental ? nextLine.text : '\u00A0'}
           </div>
 
-          {/* Embed Restriction / Playback Error Banner */}
           {player.playbackError && (
-            <div className="mt-4 flex max-w-[560px] items-center gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-left text-[12.5px] text-amber-300">
+            <div className="mt-4 flex max-w-[580px] items-center gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-left text-[12.5px] text-amber-300">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span className="flex-1">{player.playbackError}</span>
               <button
@@ -561,8 +850,8 @@ export default function App() {
           )}
 
           {/* Interactive Audio Player Dock */}
-          <div className="mt-8 w-full max-w-[580px] rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)]/90 p-4 shadow-sm backdrop-blur-md">
-            {/* Track Info Row inside Dock */}
+          <div className="mt-8 w-full max-w-[600px] rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)]/90 p-4 shadow-sm backdrop-blur-md">
+            {/* Track Info Row */}
             <div className="mb-3 flex items-center justify-between gap-3 border-b border-[var(--p-border)] pb-3">
               <div className="flex min-w-0 items-center gap-3 text-left">
                 {activeTrack.thumbnail ? (
@@ -581,20 +870,29 @@ export default function App() {
                     {activeTrack.title}
                   </p>
                   <p className="truncate font-mono text-[11px] text-[var(--p-muted)]">
-                    {activeTrack.artist}
-                    {activeTrack.lyricsSynced ? ' · Synced LRC' : ''}
+                    {activeTrack.artist} · {LYRICS_SOURCE_LABEL[activeTrack.lyricsSource]}
                   </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setIsSearchOpen(true)}
-                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card-deep)] px-3 font-mono text-[11px] text-[var(--p-muted)] transition-colors hover:border-[var(--brand-text)]/50 hover:text-[var(--p-fg)]"
-              >
-                <Search className="h-3 w-3 text-[var(--brand-text)]" />
-                <span>Ganti Lagu</span>
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsPlaylistOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card-deep)] px-3 font-mono text-[11px] text-[var(--p-muted)] transition-colors hover:border-[var(--brand-text)]/50 hover:text-[var(--p-fg)]"
+                >
+                  <ListMusic className="h-3 w-3 text-[var(--brand-text)]" />
+                  <span>Queue ({queue.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSearchOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card-deep)] px-3 font-mono text-[11px] text-[var(--p-muted)] transition-colors hover:border-[var(--brand-text)]/50 hover:text-[var(--p-fg)]"
+                >
+                  <Search className="h-3 w-3 text-[var(--brand-text)]" />
+                  <span className="hidden sm:inline">Ganti Lagu</span>
+                </button>
+              </div>
             </div>
 
             {/* Scrubber Bar */}
@@ -640,6 +938,7 @@ export default function App() {
                   type="button"
                   onClick={() => jumpLine(-1)}
                   aria-label="Baris lirik sebelumnya"
+                  title="Baris lirik sebelumnya"
                   className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--p-border)] bg-[var(--p-card-deep)] text-[var(--p-fg)] transition-colors hover:bg-[var(--p-surface)]"
                 >
                   <SkipBack className="h-4 w-4" />
@@ -671,6 +970,7 @@ export default function App() {
                   type="button"
                   onClick={() => jumpLine(1)}
                   aria-label="Baris lirik berikutnya"
+                  title="Baris lirik berikutnya"
                   className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--p-border)] bg-[var(--p-card-deep)] text-[var(--p-fg)] transition-colors hover:bg-[var(--p-surface)]"
                 >
                   <SkipForward className="h-4 w-4" />
@@ -691,6 +991,31 @@ export default function App() {
                 <Repeat className="h-4 w-4" />
               </button>
             </div>
+
+            {/* Next to Play Strip inside Dock */}
+            {nextUpTrack && (
+              <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-[var(--p-border)] pt-3">
+                <button
+                  type="button"
+                  onClick={() => setIsPlaylistOpen(true)}
+                  className="flex min-w-0 items-center gap-2 text-left font-mono text-[11px] text-[var(--p-muted)] transition-colors hover:text-[var(--p-fg)]"
+                >
+                  <span className="shrink-0 text-[var(--brand-text)]">NEXT:</span>
+                  <span className="truncate text-[var(--p-fg)]">{nextUpTrack.title}</span>
+                  <span className="hidden truncate sm:inline">· {nextUpTrack.artist}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={playNextInQueue}
+                  disabled={Boolean(loadingTrackId)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--p-border)] bg-[var(--p-card-deep)] px-2.5 py-1 font-mono text-[10px] text-[var(--p-fg)] transition-colors hover:border-[var(--brand-text)]/50"
+                >
+                  <span>Putar Next</span>
+                  <ChevronRight className="h-3 w-3 text-[var(--brand-text)]" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -749,8 +1074,8 @@ export default function App() {
                 const MoodIcon = WEATHER_META[snippet.mood].Icon;
                 const isCurrentSnippet =
                   player.hasInteracted &&
-                  player.currentTime >= snippet.timestamp &&
-                  player.currentTime < snippet.timestamp + 22;
+                  effectiveTime >= snippet.timestamp &&
+                  effectiveTime < snippet.timestamp + 22;
 
                 return (
                   <motion.button
@@ -759,7 +1084,7 @@ export default function App() {
                     whileHover={{ y: -2 }}
                     whileTap={{ scale: 0.99 }}
                     onClick={() => {
-                      void player.seekTo(snippet.timestamp, true);
+                      void player.seekTo(Math.max(0, snippet.timestamp - syncOffset), true);
                       document.getElementById('stage')?.scrollIntoView({ behavior: 'smooth' });
                     }}
                     className={`group flex flex-col justify-between rounded-2xl border p-6 text-left transition-colors ${
@@ -817,18 +1142,43 @@ export default function App() {
         <div className="mb-12 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--brand-text)]">
-              02 · {activeTrack.lyricsSynced ? 'Lirik Tersinkronisasi' : 'Lirik Lagu'}
+              02 · {LYRICS_SOURCE_LABEL[activeTrack.lyricsSource]}
             </p>
             <h2 className="mt-2 text-[clamp(26px,3.2vw,40px)] font-semibold leading-[1.08] tracking-[-0.04em] text-[var(--p-fg)]">
               {activeTrack.title}
             </h2>
           </div>
-          <p className="font-mono text-[11px] text-[var(--p-muted)]">
-            Tekan <kbd className="rounded border border-[var(--p-border)] px-1.5 py-0.5">⌘K</kbd>{' '}
-            untuk cari lagu YouTube Music ·{' '}
-            <kbd className="rounded border border-[var(--p-border)] px-1.5 py-0.5">Space</kbd>{' '}
-            Play/Pause
-          </p>
+
+          {/* Sync Offset Fine-Tuner */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex items-center gap-1 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-2 py-1 font-mono text-[11px]">
+              <span className="px-1.5 text-[var(--p-muted)]">Sync</span>
+              <button
+                type="button"
+                onClick={() => setSyncOffset((v) => Math.max(-5, Number((v - 0.5).toFixed(1))))}
+                aria-label="Mundurkan lirik 0.5 detik"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--p-card-deep)] text-[var(--p-fg)] hover:bg-[var(--p-surface)]"
+              >
+                <Minus className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSyncOffset(0)}
+                title="Klik untuk reset sync ke 0.0s"
+                className="min-w-[44px] text-center text-[var(--brand-text)]"
+              >
+                {syncOffset > 0 ? `+${syncOffset.toFixed(1)}s` : `${syncOffset.toFixed(1)}s`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSyncOffset((v) => Math.min(5, Number((v + 0.5).toFixed(1))))}
+                aria-label="Majukan lirik 0.5 detik"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--p-card-deep)] text-[var(--p-fg)] hover:bg-[var(--p-surface)]"
+              >
+                <Plus className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
         </div>
 
         {groupedSections.length > 0 ? (
@@ -857,7 +1207,7 @@ export default function App() {
                         <button
                           key={line.id}
                           type="button"
-                          onClick={() => void player.seekTo(line.time, true)}
+                          onClick={() => void player.seekTo(Math.max(0, line.time - syncOffset), true)}
                           className={`group flex w-full items-baseline gap-4 rounded-xl px-3 py-2 text-left transition-colors ${
                             isActive
                               ? 'bg-[var(--p-surface)] text-[var(--p-fg)]'
@@ -898,8 +1248,8 @@ export default function App() {
           </div>
         ) : (
           <div className="rounded-2xl border border-[var(--p-border)] bg-[var(--p-card)] p-8 text-center font-mono text-[12px] text-[var(--p-muted)]">
-            Lirik untuk lagu ini belum tersedia di database publik, namun audio YouTube Music tetap
-            bisa diputar di panggung utama.
+            Lirik untuk lagu ini belum tersedia di database publik maupun YouTube Music, namun audio
+            tetap bisa diputar di panggung utama.
           </div>
         )}
       </section>

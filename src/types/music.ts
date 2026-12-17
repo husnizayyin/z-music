@@ -30,6 +30,34 @@ export interface YtmSearchResult {
   thumbnail: string;
 }
 
+export type LyricsSource =
+  | 'local-vtt'
+  | 'lrclib-exact'
+  | 'lrclib-synced'
+  | 'ytm-native'
+  | 'lrclib-plain'
+  | 'none';
+
+export interface PlaylistItem {
+  id: string;
+  source: 'local' | 'youtube';
+  title: string;
+  artist: string;
+  album?: string;
+  durationSec: number;
+  durationText: string;
+  thumbnail?: string;
+  videoId?: string;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  description?: string;
+  isSystem?: boolean;
+  items: PlaylistItem[];
+}
+
 export interface ActiveTrack {
   id: string;
   source: 'local' | 'youtube';
@@ -43,13 +71,11 @@ export interface ActiveTrack {
   audioSrc?: string;
   lyrics: LyricLine[];
   lyricsSynced: boolean;
+  lyricsSource: LyricsSource;
   snippets: CuratedSnippet[];
   closingQuote: string;
 }
 
-/**
- * Generates up to 4 curated stanza cards from any track's lyrics timeline.
- */
 export function buildCuratedSnippets(lines: LyricLine[]): CuratedSnippet[] {
   const vocalLines = lines.filter((l) => !l.isInstrumental && l.text.trim().length > 0);
   if (vocalLines.length < 3) return [];
@@ -90,7 +116,10 @@ export function extractYouTubeVideoId(input: string): string | null {
       const v = url.searchParams.get('v');
       if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
       const parts = url.pathname.split('/').filter(Boolean);
-      if ((parts[0] === 'embed' || parts[0] === 'shorts') && /^[a-zA-Z0-9_-]{11}$/.test(parts[1] || '')) {
+      if (
+        (parts[0] === 'embed' || parts[0] === 'shorts') &&
+        /^[a-zA-Z0-9_-]{11}$/.test(parts[1] || '')
+      ) {
         return parts[1];
       }
     }
