@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { ytmApiPlugin } from './server/ytmPlugin';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), ytmApiPlugin()],
   resolve: {
     dedupe: ['react', 'react-dom'],
   },
