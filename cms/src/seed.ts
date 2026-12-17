@@ -201,16 +201,17 @@ async function seed() {
   }
 
   // Sole Super Admin account
-  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@zmusic.app').toLowerCase();
+  const adminEmail = (process.env.ADMIN_EMAIL || 'husni@gmail.com').toLowerCase();
   const adminUsername = (process.env.ADMIN_USERNAME || 'husnizayn').toLowerCase();
   const adminFullName = process.env.ADMIN_FULL_NAME || 'Husni Zayn';
   const adminPhone = process.env.ADMIN_PHONE || '+628110000001';
-  const adminPassword = process.env.ADMIN_PASSWORD || 'ZMusicAdmin#2026';
+  const adminPassword = process.env.ADMIN_PASSWORD || 'Husni2206#';
 
   const existingAdmin = await payload.find({
     collection: 'users',
     where: {
       or: [
+        { role: { equals: roleMap['super-admin'] } },
         { email: { equals: adminEmail } },
         { username: { equals: adminUsername } },
       ],
@@ -222,7 +223,21 @@ async function seed() {
   let adminId: number;
   if (existingAdmin.docs[0]) {
     adminId = existingAdmin.docs[0].id;
-    console.log(`[Z Music Seed] Super Admin already exists (@${existingAdmin.docs[0].username}).`);
+    await payload.update({
+      collection: 'users',
+      id: adminId,
+      overrideAccess: true,
+      data: {
+        email: adminEmail,
+        username: adminUsername,
+        fullName: adminFullName,
+        phone: adminPhone,
+        password: adminPassword,
+        loginAttempts: 0,
+        lockUntil: null,
+      },
+    });
+    console.log(`[Z Music Seed] Updated Super Admin: @${adminUsername} (${adminEmail})`);
   } else {
     const createdAdmin = await payload.create({
       collection: 'users',
