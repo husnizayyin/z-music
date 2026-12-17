@@ -8,19 +8,24 @@ import {
   Loader2,
   Play,
   Plus,
+  Radio,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { ActiveTrack, Playlist, PlaylistItem } from '../types/music';
+import type { TranslationDict } from '../i18n/translations';
 
 interface PlaylistDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  t: TranslationDict;
   activeTrack: ActiveTrack;
   isPlaying: boolean;
   loadingItemId: string | null;
+  autoNext: boolean;
+  onToggleAutoNext: () => void;
   queue: PlaylistItem[];
   playlists: Playlist[];
   activePlaylistId: string;
@@ -40,9 +45,12 @@ interface PlaylistDrawerProps {
 export function PlaylistDrawer({
   isOpen,
   onClose,
+  t,
   activeTrack,
   isPlaying,
   loadingItemId,
+  autoNext,
+  onToggleAutoNext,
   queue,
   playlists,
   activePlaylistId,
@@ -95,7 +103,7 @@ export function PlaylistDrawer({
           className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
-          aria-label="Playlist dan Next to Play"
+          aria-label={t.drawer.dialogAria}
         >
           <motion.aside
             initial={{ x: '100%' }}
@@ -109,12 +117,12 @@ export function PlaylistDrawer({
             <div className="flex items-center justify-between border-b border-[var(--p-border)] px-5 py-4">
               <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[var(--brand-text)]">
                 <ListMusic className="h-4 w-4" />
-                <span>Playlist &amp; Next to Play</span>
+                <span>{t.drawer.title}</span>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Tutup panel playlist"
+                aria-label={t.drawer.closeAria}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--p-border)] bg-[var(--p-card)] text-[var(--p-muted)] transition-colors hover:text-[var(--p-fg)]"
               >
                 <X className="h-4 w-4" />
@@ -132,7 +140,7 @@ export function PlaylistDrawer({
                     : 'bg-[var(--p-card)] text-[var(--p-muted)] hover:text-[var(--p-fg)]'
                 }`}
               >
-                <span>Next to Play</span>
+                <span>{t.drawer.tabQueue}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] ${
                     tab === 'queue'
@@ -153,7 +161,7 @@ export function PlaylistDrawer({
                     : 'bg-[var(--p-card)] text-[var(--p-muted)] hover:text-[var(--p-fg)]'
                 }`}
               >
-                <span>Daftar Playlist</span>
+                <span>{t.drawer.tabPlaylists}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] ${
                     tab === 'playlists'
@@ -173,7 +181,7 @@ export function PlaylistDrawer({
                   {/* Now Playing */}
                   <div>
                     <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[var(--p-muted)]">
-                      Sedang Diputar
+                      {t.drawer.nowPlaying}
                     </p>
                     <div className="flex items-center gap-3 rounded-xl border border-[var(--brand-text)]/40 bg-[var(--p-card)] p-3">
                       {activeTrack.thumbnail ? (
@@ -196,16 +204,46 @@ export function PlaylistDrawer({
                         </p>
                       </div>
                       <span className="font-mono text-[10px] text-[var(--brand-text)]">
-                        {isPlaying ? 'PLAYING' : 'PAUSED'}
+                        {isPlaying ? t.drawer.playing : t.drawer.paused}
                       </span>
                     </div>
+                  </div>
+
+                  {/* Auto Next Toggle Card */}
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--p-border)] bg-[var(--p-card)] p-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 font-mono text-[11px] font-medium text-[var(--p-fg)]">
+                        <Radio className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+                        <span>{t.hero.autoNext}</span>
+                      </div>
+                      <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[var(--p-muted)]">
+                        {t.hero.autoNextDesc}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={autoNext}
+                      onClick={onToggleAutoNext}
+                      className={`inline-flex h-7 w-12 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
+                        autoNext
+                          ? 'border-[var(--brand-text)] bg-[var(--brand)]/25 justify-end'
+                          : 'border-[var(--p-border)] bg-[var(--p-card-deep)] justify-start'
+                      }`}
+                    >
+                      <span
+                        className={`h-5 w-5 rounded-full transition-colors ${
+                          autoNext ? 'bg-[var(--brand-text)]' : 'bg-[var(--p-muted)]/50'
+                        }`}
+                      />
+                    </button>
                   </div>
 
                   {/* Next to Play Queue */}
                   <div>
                     <div className="mb-2 flex items-center justify-between">
                       <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--p-muted)]">
-                        Next to Play ({queue.length})
+                        {t.drawer.nextToPlay} ({queue.length})
                       </p>
                       {queue.length > 0 && (
                         <button
@@ -213,7 +251,7 @@ export function PlaylistDrawer({
                           onClick={onClearQueue}
                           className="font-mono text-[10px] text-[var(--p-muted)] transition-colors hover:text-red-400"
                         >
-                          Bersihkan
+                          {t.drawer.clear}
                         </button>
                       )}
                     </div>
@@ -221,8 +259,13 @@ export function PlaylistDrawer({
                     {queue.length === 0 ? (
                       <div className="rounded-xl border border-dashed border-[var(--p-border)] bg-[var(--p-card)]/50 p-6 text-center">
                         <p className="text-[13px] text-[var(--p-muted)]">
-                          Antrean Next to Play masih kosong.
+                          {t.drawer.emptyQueue}
                         </p>
+                        {autoNext && (
+                          <p className="mt-1.5 font-mono text-[11px] text-[var(--brand-text)]">
+                            {t.drawer.emptyQueueAutoNext}
+                          </p>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -232,7 +275,7 @@ export function PlaylistDrawer({
                           className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-4 py-1.5 font-mono text-[11px] text-[var(--p-fg)] hover:border-[var(--brand-text)]/50"
                         >
                           <Search className="h-3.5 w-3.5 text-[var(--brand-text)]" />
-                          <span>Tambah lagu dari YouTube Music</span>
+                          <span>{t.drawer.addFromYtm}</span>
                         </button>
                       </div>
                     ) : (
@@ -282,7 +325,7 @@ export function PlaylistDrawer({
                                     type="button"
                                     disabled={idx === 0}
                                     onClick={() => onMoveQueueItem(idx, -1)}
-                                    aria-label="Naikkan urutan"
+                                    aria-label={t.drawer.moveUpAria}
                                     className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--p-muted)] hover:bg-[var(--p-surface)] hover:text-[var(--p-fg)] disabled:opacity-25"
                                   >
                                     <ArrowUp className="h-3.5 w-3.5" />
@@ -291,7 +334,7 @@ export function PlaylistDrawer({
                                     type="button"
                                     disabled={idx === queue.length - 1}
                                     onClick={() => onMoveQueueItem(idx, 1)}
-                                    aria-label="Turunkan urutan"
+                                    aria-label={t.drawer.moveDownAria}
                                     className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--p-muted)] hover:bg-[var(--p-surface)] hover:text-[var(--p-fg)] disabled:opacity-25"
                                   >
                                     <ArrowDown className="h-3.5 w-3.5" />
@@ -299,7 +342,7 @@ export function PlaylistDrawer({
                                   <button
                                     type="button"
                                     onClick={() => onRemoveFromQueue(idx)}
-                                    aria-label="Hapus dari antrean"
+                                    aria-label={t.drawer.removeQueueAria}
                                     className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--p-muted)] hover:bg-red-500/15 hover:text-red-400"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
@@ -337,7 +380,7 @@ export function PlaylistDrawer({
                       className="inline-flex items-center gap-1 rounded-full border border-dashed border-[var(--p-border)] px-3 py-1 font-mono text-[11px] text-[var(--brand-text)] hover:border-[var(--brand-text)]"
                     >
                       <Plus className="h-3 w-3" />
-                      <span>Baru</span>
+                      <span>{t.drawer.newPlaylist}</span>
                     </button>
                   </div>
 
@@ -353,14 +396,14 @@ export function PlaylistDrawer({
                         type="text"
                         value={newPlaylistName}
                         onChange={(e) => setNewPlaylistName(e.target.value)}
-                        placeholder="Nama playlist baru..."
+                        placeholder={t.drawer.newPlaylistPlaceholder}
                         className="h-9 flex-1 rounded-lg border border-[var(--p-border)] bg-[var(--p-card-deep)] px-3 text-[13px] text-[var(--p-fg)] focus:border-[var(--brand-text)] focus:outline-none"
                       />
                       <button
                         type="submit"
                         className="h-9 rounded-lg bg-[var(--p-fg)] px-3.5 font-mono text-[11px] font-medium text-[var(--p-bg)]"
                       >
-                        Simpan
+                        {t.drawer.save}
                       </button>
                     </form>
                   )}
@@ -374,7 +417,7 @@ export function PlaylistDrawer({
                             {selectedPlaylist.name}
                           </h3>
                           <p className="font-mono text-[11px] text-[var(--p-muted)]">
-                            {selectedPlaylist.items.length} lagu
+                            {selectedPlaylist.items.length} {t.drawer.tracks}
                             {selectedPlaylist.description
                               ? ` · ${selectedPlaylist.description}`
                               : ''}
@@ -389,14 +432,14 @@ export function PlaylistDrawer({
                               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--p-fg)] px-3.5 font-mono text-[11px] font-medium text-[var(--p-bg)]"
                             >
                               <Play className="h-3.5 w-3.5" />
-                              <span>Putar Semua</span>
+                              <span>{t.drawer.playAll}</span>
                             </button>
                           )}
                           {!selectedPlaylist.isSystem && (
                             <button
                               type="button"
                               onClick={() => onDeletePlaylist(selectedPlaylist.id)}
-                              aria-label="Hapus playlist"
+                              aria-label={t.drawer.deletePlaylistAria}
                               className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--p-border)] text-[var(--p-muted)] hover:border-red-400/40 hover:text-red-400"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -407,9 +450,9 @@ export function PlaylistDrawer({
 
                       {selectedPlaylist.items.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-[var(--p-border)] p-6 text-center text-[13px] text-[var(--p-muted)]">
-                          Playlist ini masih kosong. Buka pencarian YouTube Music lalu klik{' '}
-                          <span className="font-mono text-[var(--p-fg)]">+ Playlist</span> pada lagu
-                          favoritmu.
+                          {t.drawer.emptyPlaylistPrefix}{' '}
+                          <span className="font-mono text-[var(--p-fg)]">+ {t.search.playlist}</span>{' '}
+                          {t.drawer.emptyPlaylistSuffix}
                         </div>
                       ) : (
                         <div className="space-y-1.5">
@@ -459,8 +502,8 @@ export function PlaylistDrawer({
                                     <button
                                       type="button"
                                       onClick={() => onAddToQueue(item)}
-                                      title="Tambahkan ke Next to Play"
-                                      aria-label={`Tambahkan ${item.title} ke Next to Play`}
+                                      title={t.search.addToQueueTitle}
+                                      aria-label={`${t.search.addToQueueTitle}: ${item.title}`}
                                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--p-border)] text-[var(--p-muted)] hover:border-[var(--brand-text)]/50 hover:text-[var(--brand-text)]"
                                     >
                                       <ListPlus className="h-3.5 w-3.5" />
@@ -470,8 +513,8 @@ export function PlaylistDrawer({
                                       onClick={() =>
                                         onRemoveFromPlaylist(selectedPlaylist.id, item.id)
                                       }
-                                      title="Hapus dari playlist"
-                                      aria-label={`Hapus ${item.title} dari playlist`}
+                                      title={t.drawer.removeFromPlaylist}
+                                      aria-label={`${t.drawer.removeFromPlaylist}: ${item.title}`}
                                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--p-muted)] hover:bg-red-500/15 hover:text-red-400"
                                     >
                                       <Trash2 className="h-3.5 w-3.5" />
@@ -500,7 +543,7 @@ export function PlaylistDrawer({
                 className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--p-border)] bg-[var(--p-card)] font-mono text-[11px] text-[var(--p-fg)] transition-colors hover:border-[var(--brand-text)]/50"
               >
                 <Search className="h-3.5 w-3.5 text-[var(--brand-text)]" />
-                <span>Cari &amp; Tambah Lagu dari YouTube Music</span>
+                <span>{t.drawer.footerCta}</span>
               </button>
             </div>
           </motion.aside>

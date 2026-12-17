@@ -17,10 +17,14 @@ import {
   type ActiveTrack,
   type YtmSearchResult,
 } from '../types/music';
+import type { CountryCode, Language, TranslationDict } from '../i18n/translations';
 
 interface YouTubeMusicSearchProps {
   isOpen: boolean;
   onClose: () => void;
+  lang: Language;
+  country: CountryCode;
+  t: TranslationDict;
   activeTrackId: string;
   activePlaylistName: string;
   defaultTrack: ActiveTrack;
@@ -47,6 +51,9 @@ const QUICK_PICKS = [
 export function YouTubeMusicSearch({
   isOpen,
   onClose,
+  lang,
+  country,
+  t,
   activeTrackId,
   activePlaylistName,
   defaultTrack,
@@ -94,20 +101,22 @@ export function YouTubeMusicSearch({
         const res = await fetch(`/api/ytm/track?videoId=${encodeURIComponent(directVideoId)}`);
         const data = (await res.json()) as { track?: YtmSearchResult; error?: string };
         if (!res.ok || !data.track) {
-          throw new Error(data.error || 'Link YouTube Music tidak ditemukan.');
+          throw new Error(data.error || t.search.errorNotFound);
         }
         setResults([data.track]);
         return;
       }
 
-      const res = await fetch(`/api/ytm/search?q=${encodeURIComponent(term)}`);
+      const res = await fetch(
+        `/api/ytm/search?q=${encodeURIComponent(term)}&country=${encodeURIComponent(country)}&lang=${lang}`
+      );
       const data = (await res.json()) as { results?: YtmSearchResult[]; error?: string };
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal mencari lagu di YouTube Music.');
+        throw new Error(data.error || t.search.errorSearch);
       }
       setResults(data.results || []);
     } catch (err) {
-      setSearchError(err instanceof Error ? err.message : 'Terjadi kesalahan pencarian.');
+      setSearchError(err instanceof Error ? err.message : t.search.errorGeneric);
       setResults([]);
     } finally {
       setIsSearching(false);
@@ -147,7 +156,7 @@ export function YouTubeMusicSearch({
           className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 px-4 pt-16 pb-8 backdrop-blur-sm sm:pt-20"
           role="dialog"
           aria-modal="true"
-          aria-label="Cari Lagu di YouTube Music"
+          aria-label={t.search.dialogAria}
         >
           <motion.div
             initial={{ opacity: 0, y: 14, scale: 0.98 }}
@@ -167,7 +176,7 @@ export function YouTubeMusicSearch({
                 <button
                   type="button"
                   onClick={onClose}
-                  aria-label="Tutup pencarian"
+                  aria-label={t.search.closeAria}
                   className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--p-border)] bg-[var(--p-card-deep)] text-[var(--p-muted)] transition-colors hover:text-[var(--p-fg)]"
                 >
                   <X className="h-4 w-4" />
@@ -184,7 +193,7 @@ export function YouTubeMusicSearch({
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Cari judul lagu, artis, atau tempel link YouTube Music..."
+                    placeholder={t.search.placeholder}
                     className="h-11 w-full rounded-xl border border-[var(--p-border)] bg-[var(--p-card-deep)] pr-4 pl-10 text-[14px] text-[var(--p-fg)] placeholder:text-[var(--p-muted)]/70 focus:border-[var(--brand-text)] focus:outline-none"
                   />
                 </div>
@@ -193,7 +202,11 @@ export function YouTubeMusicSearch({
                   disabled={isSearching || !query.trim()}
                   className="inline-flex h-11 min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--p-fg)] px-5 font-mono text-[12px] font-medium text-[var(--p-bg)] transition-opacity disabled:opacity-50"
                 >
-                  {isSearching ? <Loader2 className="h-4 w-4 animate-spin" /> : <span>Cari</span>}
+                  {isSearching ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <span>{t.search.submit}</span>
+                  )}
                 </button>
               </form>
 
@@ -226,13 +239,13 @@ export function YouTubeMusicSearch({
               {isSearching ? (
                 <div className="flex flex-col items-center justify-center gap-3 py-12 font-mono text-[12px] text-[var(--p-muted)]">
                   <Loader2 className="h-5 w-5 animate-spin text-[var(--brand-text)]" />
-                  <span>Mencari di katalog YouTube Music…</span>
+                  <span>{t.search.searching}</span>
                 </div>
               ) : hasSearched ? (
                 results.length > 0 ? (
                   <div className="space-y-1.5">
                     <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[var(--p-muted)]">
-                      Hasil Pencarian YouTube Music ({results.length})
+                      {t.search.resultsCount} ({results.length})
                     </p>
                     {results.map((item) => {
                       const isCurrent = activeTrackId === `yt-${item.videoId}`;
@@ -291,14 +304,14 @@ export function YouTubeMusicSearch({
                           {/* Queue & Playlist Action Buttons */}
                           {isLoadingThis ? (
                             <span className="shrink-0 pr-2 font-mono text-[11px] text-[var(--brand-text)]">
-                              Memuat…
+                              {t.search.loading}
                             </span>
                           ) : (
                             <div className="flex shrink-0 items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => triggerQueueAdd(item)}
-                                title="Tambahkan ke Next to Play"
+                                title={t.search.addToQueueTitle}
                                 className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 font-mono text-[10px] transition-colors ${
                                   isQueued
                                     ? 'border-[var(--brand-text)] bg-[var(--brand)]/15 text-[var(--brand-text)]'
@@ -308,12 +321,12 @@ export function YouTubeMusicSearch({
                                 {isQueued ? (
                                   <>
                                     <Check className="h-3 w-3" />
-                                    <span>Queued</span>
+                                    <span>{t.search.queued}</span>
                                   </>
                                 ) : (
                                   <>
                                     <ListPlus className="h-3 w-3" />
-                                    <span className="hidden sm:inline">Next</span>
+                                    <span className="hidden sm:inline">{t.search.next}</span>
                                   </>
                                 )}
                               </button>
@@ -321,7 +334,7 @@ export function YouTubeMusicSearch({
                               <button
                                 type="button"
                                 onClick={() => triggerPlaylistAdd(item)}
-                                title={`Simpan ke playlist "${activePlaylistName}"`}
+                                title={`${t.search.saveToPlaylistTitle} "${activePlaylistName}"`}
                                 className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 font-mono text-[10px] transition-colors ${
                                   isAddedPlaylist
                                     ? 'border-[var(--brand-text)] bg-[var(--brand)]/15 text-[var(--brand-text)]'
@@ -331,12 +344,12 @@ export function YouTubeMusicSearch({
                                 {isAddedPlaylist ? (
                                   <>
                                     <Check className="h-3 w-3" />
-                                    <span>Saved</span>
+                                    <span>{t.search.saved}</span>
                                   </>
                                 ) : (
                                   <>
                                     <Plus className="h-3 w-3" />
-                                    <span className="hidden sm:inline">Playlist</span>
+                                    <span className="hidden sm:inline">{t.search.playlist}</span>
                                   </>
                                 )}
                               </button>
@@ -348,8 +361,7 @@ export function YouTubeMusicSearch({
                   </div>
                 ) : (
                   <div className="py-10 text-center text-[13px] text-[var(--p-muted)]">
-                    Tidak ada hasil untuk “{query}”. Coba kata kunci lain atau tempel URL YouTube
-                    Music.
+                    {t.search.noResultsPrefix} “{query}”. {t.search.noResultsSuffix}
                   </div>
                 )
               ) : null}
@@ -357,7 +369,7 @@ export function YouTubeMusicSearch({
               {/* Pinned Local Asset + Session Recents */}
               <div className={hasSearched ? 'mt-6 border-t border-[var(--p-border)] pt-5' : ''}>
                 <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[var(--p-muted)]">
-                  Asset Lokal &amp; Terakhir Diputar
+                  {t.search.pinnedHeading}
                 </p>
 
                 <div className="space-y-1.5">
@@ -435,9 +447,10 @@ export function YouTubeMusicSearch({
                 <div className="mt-4 flex items-center gap-2 rounded-xl border border-[var(--p-border)] bg-[var(--p-card-deep)] px-3.5 py-2.5 font-mono text-[11px] text-[var(--p-muted)]">
                   <Link2 className="h-3.5 w-3.5 shrink-0 text-[var(--brand-text)]" />
                   <span>
-                    Tips: klik <span className="text-[var(--p-fg)]">+ Next</span> untuk antre lagu
-                    berikutnya, atau <span className="text-[var(--p-fg)]">+ Playlist</span> untuk
-                    simpan ke daftar putar.
+                    {t.search.tipsPrefix} <span className="text-[var(--p-fg)]">+ {t.search.next}</span>{' '}
+                    {t.search.tipsMid}{' '}
+                    <span className="text-[var(--p-fg)]">+ {t.search.playlist}</span>{' '}
+                    {t.search.tipsSuffix}
                   </span>
                 </div>
               </div>

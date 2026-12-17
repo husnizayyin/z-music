@@ -48,6 +48,14 @@ export interface PlaylistItem {
   durationText: string;
   thumbnail?: string;
   videoId?: string;
+  playedAt?: number;
+}
+
+export interface CuratedMix {
+  id: string;
+  key: 'chill' | 'latenight' | 'focus' | 'upbeat';
+  mood: WeatherScene;
+  tracks: YtmSearchResult[];
 }
 
 export interface Playlist {

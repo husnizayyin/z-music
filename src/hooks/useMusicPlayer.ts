@@ -67,7 +67,11 @@ function loadYouTubeIframeApi(): Promise<void> {
 
 export function useMusicPlayer(
   track: ActiveTrack,
-  options?: { onTrackEnded?: () => void; autoPlayToken?: number }
+  options?: {
+    onTrackEnded?: () => void;
+    autoPlayToken?: number;
+    errorMessages?: { restricted: string; failed: string };
+  }
 ) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const ytContainerRef = useRef<HTMLDivElement>(null);
@@ -82,6 +86,8 @@ export function useMusicPlayer(
   const isMutedRef = useRef(false);
   const onTrackEndedRef = useRef(options?.onTrackEnded);
   onTrackEndedRef.current = options?.onTrackEnded;
+  const errorMessagesRef = useRef(options?.errorMessages);
+  errorMessagesRef.current = options?.errorMessages;
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -180,10 +186,14 @@ export function useMusicPlayer(
           setIsBuffering(false);
           if (e.data === 101 || e.data === 150) {
             setPlaybackError(
-              'Pemilik hak cipta membatasi pemutaran embed untuk versi lagu ini. Coba pilih versi Official Lyric / audio lain di pencarian.'
+              errorMessagesRef.current?.restricted ||
+                'Pemilik hak cipta membatasi pemutaran embed untuk versi lagu ini. Coba pilih versi Official Lyric / audio lain di pencarian.'
             );
           } else {
-            setPlaybackError('Gagal memuat audio dari YouTube Music. Coba pilih lagu lain.');
+            setPlaybackError(
+              errorMessagesRef.current?.failed ||
+                'Gagal memuat audio dari YouTube Music. Coba pilih lagu lain.'
+            );
           }
         },
       },
