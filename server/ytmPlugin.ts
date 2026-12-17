@@ -30,14 +30,104 @@ const YTM_HEADERS = {
   Referer: 'https://music.youtube.com/',
 };
 
-const YTM_CONTEXT = {
-  client: {
-    clientName: 'WEB_REMIX',
-    clientVersion: '1.20241201.01.00',
-    hl: 'id',
-    gl: 'ID',
-  },
+function makeYtmContext(country = 'ID', lang = 'id') {
+  const gl = /^[A-Z]{2}$/.test(country.toUpperCase()) ? country.toUpperCase() : 'ID';
+  const hl = lang === 'en' ? 'en' : 'id';
+  return {
+    client: {
+      clientName: 'WEB_REMIX',
+      clientVersion: '1.20241201.01.00',
+      hl,
+      gl,
+    },
+  };
+}
+
+const YTM_CONTEXT = makeYtmContext('ID', 'id');
+
+const COUNTRY_CHART_QUERIES: Record<string, string> = {
+  ID: 'Top 50 Indonesia hits songs 2025 2026',
+  GLOBAL: 'Global Top 50 songs hits billboard',
+  US: 'Top 50 USA billboard hot 100 songs',
+  JP: 'Top 50 Japan J-Pop hits songs',
+  KR: 'Top 50 Korea K-Pop hits songs',
+  GB: 'Top 50 UK Official Charts hits songs',
+  MY: 'Top 50 Malaysia hits songs',
 };
+
+const DAILY_DISCOVER_POOLS: Record<string, string[][]> = {
+  ID: [
+    ['indie pop indonesia terbaru', 'pop akustik indonesia'],
+    ['lagu galau indonesia populer', 'r&b indonesia'],
+    ['band indie indonesia santai', 'pop ballad indonesia'],
+    ['folk indonesia akustik', 'alternative rock indonesia'],
+  ],
+  GLOBAL: [
+    ['indie pop chill hits', 'bedroom pop acoustic'],
+    ['alternative r&b chill', 'dream pop atmospheric'],
+    ['acoustic folk indie', 'lo-fi indie vocals'],
+    ['synth pop night drive', 'soft pop hits'],
+  ],
+  US: [
+    ['us indie pop hits', 'american acoustic folk'],
+    ['r&b soul modern hits', 'alternative indie rock'],
+  ],
+  JP: [
+    ['j-pop chill city pop', 'japanese indie acoustic'],
+    ['anime ost ballad', 'j-rock melodic'],
+  ],
+  KR: [
+    ['k-indie acoustic chill', 'k-r&b ballad'],
+    ['k-pop soft pop hits', 'korean ost ballad'],
+  ],
+  GB: [
+    ['uk indie rock hits', 'british acoustic pop'],
+    ['uk soul r&b chill', 'britpop classics'],
+  ],
+  MY: [
+    ['malaysia indie pop', 'lagu melayu pop hits'],
+    ['malaysia acoustic ballad', 'pop nusantara'],
+  ],
+};
+
+interface MixDefinition {
+  id: string;
+  key: 'chill' | 'latenight' | 'focus' | 'upbeat';
+  queryId: string;
+  queryEn: string;
+  mood: 'aurora' | 'rain' | 'snow' | 'godrays';
+}
+
+const MIX_DEFINITIONS: MixDefinition[] = [
+  {
+    id: 'mix-chill',
+    key: 'chill',
+    queryId: 'lagu santai indie pop indonesia akustik',
+    queryEn: 'chill indie pop acoustic vibes',
+    mood: 'aurora',
+  },
+  {
+    id: 'mix-latenight',
+    key: 'latenight',
+    queryId: 'lagu malam tenang ballad sedih',
+    queryEn: 'late night rain acoustic ballad',
+    mood: 'rain',
+  },
+  {
+    id: 'mix-focus',
+    key: 'focus',
+    queryId: 'dream pop atmospheric shoegaze mellow',
+    queryEn: 'dream pop atmospheric soft vocals',
+    mood: 'snow',
+  },
+  {
+    id: 'mix-upbeat',
+    key: 'upbeat',
+    queryId: 'pop indonesia upbeat viral hits',
+    queryEn: 'feel good upbeat pop hits',
+    mood: 'godrays',
+  },
+];
 
 function sendJson(res: ServerResponse, status: number, payload: unknown) {
   res.statusCode = status;
@@ -62,12 +152,19 @@ function formatDuration(sec: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-async function searchYouTubeMusic(query: string): Promise<YtmTrackResult[]> {
+async function searchYouTubeMusic(
+  query: string,
+  options?: { country?: string; lang?: string; limit?: number }
+): Promise<YtmTrackResult[]> {
+  const ctx = makeYtmContext(
+    options?.country && options.country !== 'GLOBAL' ? options.country : 'US',
+    options?.lang || 'id'
+  );
   const res = await fetch('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', {
     method: 'POST',
     headers: YTM_HEADERS,
     body: JSON.stringify({
-      context: YTM_CONTEXT,
+      context: ctx,
       query,
       // Filter: Songs on YouTube Music
       params: 'EgWKAQIIAWoMEAMQBBAJEAoQBRAV',
@@ -157,7 +254,284 @@ async function searchYouTubeMusic(query: string): Promise<YtmTrackResult[]> {
     }
   }
 
-  return results.slice(0, 15);
+  return results.slice(0, options?.limit ?? 15);
+}
+
+// Helper to recursively extract musicResponsiveListItemRenderer or playlistPanelVideoRenderer tracks
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractYtmTracksFromTree(node: any, out: YtmTrackResult[], seen: Set<string>, max = 20) {
+  if (!node || out.length >= max) return;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      if (out.length >= max) break;
+      extractYtmTracksFromTree(item, out, seen, max);
+    }
+    return;
+  }
+  if (typeof node !== 'object') return;
+
+  if (node.playlistPanelVideoRenderer) {
+    const r = node.playlistPanelVideoRenderer;
+    const videoId: string = r?.videoId || '';
+    if (videoId && !seen.has(videoId)) {
+      const title: string =
+        r?.title?.runs?.map((x: { text: string }) => x.text).join('').trim() || '';
+      const rawByline: string =
+        r?.longBylineText?.runs?.map((x: { text: string }) => x.text).join('') ||
+        r?.shortBylineText?.runs?.map((x: { text: string }) => x.text).join('') ||
+        '';
+      const bylineParts = rawByline
+        .split('•')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const artist = bylineParts[0] || 'Unknown Artist';
+      const album = bylineParts[1] || '';
+      const durText: string =
+        r?.lengthText?.runs?.map((x: { text: string }) => x.text).join('').trim() || '';
+      const durationSec = parseDurationText(durText);
+      const thumbs = r?.thumbnail?.thumbnails || [];
+      let thumbnail: string = thumbs[thumbs.length - 1]?.url || '';
+      if (thumbnail) {
+        thumbnail = thumbnail.replace(/=w\d+-h\d+/, '=w240-h240');
+      }
+      if (title) {
+        seen.add(videoId);
+        out.push({
+          videoId,
+          title,
+          artist,
+          album,
+          durationSec,
+          durationText: durationSec > 0 ? formatDuration(durationSec) : durText || '—',
+          thumbnail: thumbnail || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        });
+      }
+    }
+    return;
+  }
+
+  if (node.musicResponsiveListItemRenderer) {
+    const item = node.musicResponsiveListItemRenderer;
+    const videoId: string =
+      item?.playlistItemData?.videoId ||
+      item?.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer
+        ?.playNavigationEndpoint?.watchEndpoint?.videoId ||
+      '';
+    if (videoId && !seen.has(videoId)) {
+      const cols = item?.flexColumns || [];
+      const title: string =
+        cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
+          ?.map((r: { text: string }) => r.text)
+          .join('')
+          .trim() || '';
+      const rawSubRuns: string[] =
+        cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.map(
+          (r: { text: string }) => r.text
+        ) || [];
+      const subParts = rawSubRuns
+        .join('')
+        .split('•')
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .filter((p) => !/^(lagu|song|video|single|ep|\d+\s*(views|tayangan|plays|M|K|rb|jt).*)$/i.test(p));
+
+      let durationSec = 0;
+      let durationText = '';
+      const maybeDuration = subParts[subParts.length - 1] || '';
+      if (/^\d{1,2}[:.]\d{2}([:.]\d{2})?$/.test(maybeDuration)) {
+        durationSec = parseDurationText(maybeDuration);
+        durationText = formatDuration(durationSec);
+        subParts.pop();
+      }
+
+      const artist = subParts[0] || 'Unknown Artist';
+      const album = subParts[1] || '';
+      const thumbs = item?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
+      let thumbnail: string = thumbs[thumbs.length - 1]?.url || '';
+      if (thumbnail) {
+        thumbnail = thumbnail.replace(/=w\d+-h\d+/, '=w240-h240');
+      }
+
+      if (title) {
+        seen.add(videoId);
+        out.push({
+          videoId,
+          title,
+          artist,
+          album,
+          durationSec,
+          durationText: durationText || '—',
+          thumbnail: thumbnail || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        });
+      }
+    }
+    return;
+  }
+
+  for (const val of Object.values(node)) {
+    if (out.length >= max) break;
+    if (val && typeof val === 'object') {
+      extractYtmTracksFromTree(val, out, seen, max);
+    }
+  }
+}
+
+async function fetchTopByCountry(country: string, lang: string): Promise<YtmTrackResult[]> {
+  const code = (country || 'ID').toUpperCase();
+  const gl = code === 'GLOBAL' ? 'US' : code;
+
+  // Attempt YouTube Music Charts browse first
+  try {
+    const res = await fetch('https://music.youtube.com/youtubei/v1/browse?prettyPrint=false', {
+      method: 'POST',
+      headers: YTM_HEADERS,
+      body: JSON.stringify({
+        context: makeYtmContext(gl, lang),
+        browseId: 'FEmusic_charts',
+        formData: {
+          selectedValues: [code === 'GLOBAL' ? 'ZZ' : gl],
+        },
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const tracks: YtmTrackResult[] = [];
+      const seen = new Set<string>();
+      extractYtmTracksFromTree(data, tracks, seen, 12);
+      if (tracks.length >= 4) {
+        return tracks;
+      }
+    }
+  } catch {
+    // fallback to search
+  }
+
+  const fallbackQuery = COUNTRY_CHART_QUERIES[code] || `Top 50 ${code} hits songs`;
+  return searchYouTubeMusic(fallbackQuery, { country: gl, lang, limit: 12 });
+}
+
+async function fetchDailyDiscover(
+  country: string,
+  lang: string,
+  recentArtists: string[],
+  seedOffset = 0
+): Promise<YtmTrackResult[]> {
+  const code = (country || 'ID').toUpperCase();
+  const gl = code === 'GLOBAL' ? 'US' : code;
+  const today = new Date();
+  const dayHash =
+    today.getFullYear() * 1000 +
+    (today.getMonth() + 1) * 37 +
+    today.getDate() +
+    seedOffset;
+
+  const pool = DAILY_DISCOVER_POOLS[code] || DAILY_DISCOVER_POOLS.GLOBAL;
+  const selectedQueries = [...pool[Math.abs(dayHash) % pool.length]];
+
+  // Blend in up to 1 recent artist for personalization
+  if (recentArtists.length > 0) {
+    const pickArtist = recentArtists[Math.abs(dayHash) % recentArtists.length];
+    if (pickArtist) {
+      selectedQueries.unshift(`${pickArtist} similar songs`);
+    }
+  }
+
+  const batches = await Promise.all(
+    selectedQueries.slice(0, 2).map((q) =>
+      searchYouTubeMusic(q, { country: gl, lang, limit: 8 }).catch(() => [])
+    )
+  );
+
+  const merged: YtmTrackResult[] = [];
+  const seen = new Set<string>();
+  for (const batch of batches) {
+    for (const track of batch) {
+      if (!seen.has(track.videoId)) {
+        seen.add(track.videoId);
+        merged.push(track);
+      }
+    }
+  }
+
+  return merged.slice(0, 10);
+}
+
+async function fetchMixedForYou(country: string, lang: string, recentArtists: string[]) {
+  const code = (country || 'ID').toUpperCase();
+  const gl = code === 'GLOBAL' ? 'US' : code;
+  const isId = code === 'ID' || code === 'MY';
+
+  const mixes = await Promise.all(
+    MIX_DEFINITIONS.map(async (def, idx) => {
+      let query = isId ? def.queryId : def.queryEn;
+      if (idx === 0 && recentArtists.length > 0) {
+        query = `${recentArtists[0]} ${isId ? 'indie akustik' : 'chill mix'}`;
+      }
+      const tracks = await searchYouTubeMusic(query, { country: gl, lang, limit: 6 }).catch(
+        () => []
+      );
+      return {
+        id: def.id,
+        key: def.key,
+        mood: def.mood,
+        tracks,
+      };
+    })
+  );
+
+  return mixes;
+}
+
+async function fetchRelatedTracks(
+  videoId: string,
+  title: string,
+  artist: string,
+  country: string,
+  excludeIds: Set<string>
+): Promise<YtmTrackResult[]> {
+  const gl = country && country !== 'GLOBAL' ? country.toUpperCase() : 'ID';
+  const tracks: YtmTrackResult[] = [];
+  const seen = new Set<string>(excludeIds);
+  if (videoId) seen.add(videoId);
+
+  // TIER 1: YouTube Music Radio / Up Next via /youtubei/v1/next
+  if (/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+    try {
+      const res = await fetch('https://music.youtube.com/youtubei/v1/next?prettyPrint=false', {
+        method: 'POST',
+        headers: YTM_HEADERS,
+        body: JSON.stringify({
+          context: makeYtmContext(gl, 'id'),
+          videoId,
+          playlistId: `RDAMVM${videoId}`,
+          isAudioOnly: true,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        extractYtmTracksFromTree(data, tracks, seen, 10);
+      }
+    } catch {
+      // fall back to search
+    }
+  }
+
+  // TIER 2: Fallback search by artist / title
+  if (tracks.length < 3) {
+    const q = artist ? `${cleanTrackString(artist)} songs` : `${cleanTrackString(title)} song`;
+    const fallback = await searchYouTubeMusic(q || 'Top Indonesia songs', {
+      country: gl,
+      limit: 10,
+    }).catch(() => []);
+    for (const item of fallback) {
+      if (!seen.has(item.videoId)) {
+        seen.add(item.videoId);
+        tracks.push(item);
+      }
+    }
+  }
+
+  return tracks.slice(0, 8);
 }
 
 async function resolveVideoMetadata(videoId: string): Promise<YtmTrackResult | null> {
@@ -609,10 +983,55 @@ function attachMiddleware(server: ViteDevServer) {
 
       if (parsed.pathname === '/api/ytm/search') {
         const q = (parsed.searchParams.get('q') || '').trim();
+        const country = (parsed.searchParams.get('country') || 'ID').trim();
+        const lang = (parsed.searchParams.get('lang') || 'id').trim();
         if (!q) {
           return sendJson(res, 200, { results: [] });
         }
-        const results = await searchYouTubeMusic(q);
+        const results = await searchYouTubeMusic(q, { country, lang });
+        return sendJson(res, 200, { results });
+      }
+
+      if (parsed.pathname === '/api/ytm/charts') {
+        const country = (parsed.searchParams.get('country') || 'ID').trim();
+        const lang = (parsed.searchParams.get('lang') || 'id').trim();
+        const results = await fetchTopByCountry(country, lang);
+        return sendJson(res, 200, { country: country.toUpperCase(), results });
+      }
+
+      if (parsed.pathname === '/api/ytm/discover') {
+        const country = (parsed.searchParams.get('country') || 'ID').trim();
+        const lang = (parsed.searchParams.get('lang') || 'id').trim();
+        const artistsParam = (parsed.searchParams.get('artists') || '').trim();
+        const seed = Number(parsed.searchParams.get('seed') || '0') || 0;
+        const recentArtists = artistsParam
+          ? artistsParam.split(',').map((s) => s.trim()).filter(Boolean)
+          : [];
+        const results = await fetchDailyDiscover(country, lang, recentArtists, seed);
+        return sendJson(res, 200, { results });
+      }
+
+      if (parsed.pathname === '/api/ytm/mixes') {
+        const country = (parsed.searchParams.get('country') || 'ID').trim();
+        const lang = (parsed.searchParams.get('lang') || 'id').trim();
+        const artistsParam = (parsed.searchParams.get('artists') || '').trim();
+        const recentArtists = artistsParam
+          ? artistsParam.split(',').map((s) => s.trim()).filter(Boolean)
+          : [];
+        const mixes = await fetchMixedForYou(country, lang, recentArtists);
+        return sendJson(res, 200, { mixes });
+      }
+
+      if (parsed.pathname === '/api/ytm/related') {
+        const videoId = (parsed.searchParams.get('videoId') || '').trim();
+        const title = (parsed.searchParams.get('title') || '').trim();
+        const artist = (parsed.searchParams.get('artist') || '').trim();
+        const country = (parsed.searchParams.get('country') || 'ID').trim();
+        const excludeParam = (parsed.searchParams.get('exclude') || '').trim();
+        const excludeIds = new Set(
+          excludeParam ? excludeParam.split(',').map((s) => s.trim()).filter(Boolean) : []
+        );
+        const results = await fetchRelatedTracks(videoId, title, artist, country, excludeIds);
         return sendJson(res, 200, { results });
       }
 
