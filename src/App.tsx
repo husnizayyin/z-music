@@ -16,11 +16,14 @@ import {
   Radio,
   Repeat,
   Search,
+  Shield,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
   Snowflake,
   Sun,
+  User,
+  Users,
   Volume2,
   VolumeX,
   Wind,
@@ -32,6 +35,13 @@ import { SectionDividerTicks } from './components/SectionDividerTicks';
 import { YouTubeMusicSearch } from './components/YouTubeMusicSearch';
 import { PlaylistDrawer } from './components/PlaylistDrawer';
 import { MusicDiscoveryHub } from './components/MusicDiscoveryHub';
+import { AuthModal } from './components/AuthModal';
+import { ProfileView } from './components/ProfileView';
+import { CommunityView } from './components/CommunityView';
+import { AdminRbacView } from './components/AdminRbacView';
+import { useAuth } from './context/AuthContext';
+import { cmsApi } from './lib/cmsApi';
+import { hasModuleAccess } from './types/auth';
 import { formatTime } from './data/lyrics';
 import {
   TRANSLATIONS,
@@ -46,6 +56,7 @@ import {
   type LyricsSource,
   type Playlist,
   type PlaylistItem,
+  type PlaylistVisibility,
   type YtmSearchResult,
 } from './types/music';
 
@@ -86,28 +97,24 @@ const STARTER_PLAYLIST_ITEMS: PlaylistItem[] = [
   },
 ];
 
-const INITIAL_PLAYLISTS: Playlist[] = [
-  {
-    id: 'pl-pilihan',
-    name: 'Trending Stream Picks',
-    description: 'Ready-to-stream tracks',
-    isSystem: true,
-    items: STARTER_PLAYLIST_ITEMS,
-  },
-  {
-    id: 'pl-favorit',
-    name: 'My Favorites',
-    description: 'Personal streaming playlist',
-    items: [],
-  },
-];
+const STORAGE_HISTORY_KEY = 'zmusic_history_v1';
+const STORAGE_LANG_KEY = 'zmusic_lang_v1';
+const STORAGE_COUNTRY_KEY = 'zmusic_country_v1';
+const STORAGE_AUTONEXT_KEY = 'zmusic_autonext_v1';
 
-const STORAGE_PLAYLISTS_KEY = 'lyrics_showcase_playlists_v2';
-const STORAGE_QUEUE_KEY = 'lyrics_showcase_queue_v2';
-const STORAGE_HISTORY_KEY = 'lyrics_showcase_history_v2';
-const STORAGE_LANG_KEY = 'lyrics_showcase_lang_v1';
-const STORAGE_COUNTRY_KEY = 'lyrics_showcase_country_v1';
-const STORAGE_AUTONEXT_KEY = 'lyrics_showcase_autonext_v1';
+type AppView = 'stage' | 'community' | 'profile' | 'admin';
+
+function parseLocationRoute(): { view: AppView; profileUsername: string | null } {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (path === '/community') return { view: 'community', profileUsername: null };
+  if (path === '/rbac') return { view: 'admin', profileUsername: null };
+  if (path === '/profile') return { view: 'profile', profileUsername: null };
+  if (path.startsWith('/u/')) {
+    const uname = decodeURIComponent(path.slice(3)).trim().toLowerCase();
+    if (uname) return { view: 'profile', profileUsername: uname };
+  }
+  return { view: 'stage', profileUsername: null };
+}
 
 function loadStoredLang(): Language {
   try {
@@ -116,7 +123,7 @@ function loadStoredLang(): Language {
   } catch {
     // ignore
   }
-  return 'id';
+  return 'en';
 }
 
 function loadStoredCountry(): CountryCode {
@@ -153,31 +160,20 @@ function loadStoredHistory(): PlaylistItem[] {
   return [];
 }
 
-function loadStoredPlaylists(): Playlist[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_PLAYLISTS_KEY);
-    if (!raw) return INITIAL_PLAYLISTS;
-    const parsed = JSON.parse(raw) as Playlist[];
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-  } catch {
-    // ignore storage errors
-  }
-  return INITIAL_PLAYLISTS;
-}
-
-function loadStoredQueue(): PlaylistItem[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_QUEUE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as PlaylistItem[];
-    if (Array.isArray(parsed)) return parsed.filter((x) => x.source === 'youtube');
-  } catch {
-    // ignore storage errors
-  }
-  return [];
-}
-
 export default function App() {
+  const { user, setUser, refreshUser, logout } = useAuth();
+  const canAccessAdmin = hasModuleAccess(user, 'roles', 'read');
+
+  const initialRoute = useMemo(() => parseLocationRoute(), []);
+  const [activeView, setActiveView] = useState<AppView>(initialRoute.view);
+  const [profileUsername, setProfileUsername] = useState<string | null>(
+    initialRoute.profileUsername
+  );
+
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalTab, setAuthModalTab] = useState<'login' | 'register'>('login');
+  const [authModalReason, setAuthModalReason] = useState<string | null>(null);
+
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [lang, setLang] = useState<Language>(loadStoredLang);
   const [country, setCountry] = useState<CountryCode>(loadStoredCountry);
@@ -196,10 +192,11 @@ export default function App() {
   // Cached fallback pool from Discovery Hub for instant Auto Next fallback
   const fallbackPoolRef = useRef<YtmSearchResult[]>([]);
 
-  // Playlists & Next to Play Queue
-  const [playlists, setPlaylists] = useState<Playlist[]>(loadStoredPlaylists);
-  const [activePlaylistId, setActivePlaylistId] = useState<string>('pl-favorit');
-  const [queue, setQueue] = useState<PlaylistItem[]>(loadStoredQueue);
+  // Account-backed Playlists & Play Queue (synced with Payload CMS)
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [activePlaylistId, setActivePlaylistId] = useState<string>('');
+  const [queue, setQueue] = useState<PlaylistItem[]>([]);
+  const queueHydratedRef = useRef(false);
 
   // Drawers / Modals
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -213,7 +210,74 @@ export default function App() {
   const [previewStep, setPreviewStep] = useState(0);
   const [previewPaused, setPreviewPaused] = useState(false);
 
-  // Persist user preferences, history, playlists & queue
+  const openAuthModal = useCallback(
+    (reason?: string, tab: 'login' | 'register' = 'login') => {
+      setAuthModalReason(reason || null);
+      setAuthModalTab(tab);
+      setAuthModalOpen(true);
+    },
+    []
+  );
+
+  const navigateTo = useCallback((view: AppView, username?: string | null) => {
+    setActiveView(view);
+    if (view === 'profile') {
+      const targetUname = username ?? null;
+      setProfileUsername(targetUname);
+      const nextUrl = targetUname ? `/u/${encodeURIComponent(targetUname)}` : '/profile';
+      window.history.pushState({}, '', nextUrl);
+    } else if (view === 'community') {
+      window.history.pushState({}, '', '/community');
+    } else if (view === 'admin') {
+      window.history.pushState({}, '', '/rbac');
+    } else {
+      window.history.pushState({}, '', '/');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const parsed = parseLocationRoute();
+      setActiveView(parsed.view);
+      setProfileUsername(parsed.profileUsername);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const syncAccountData = useCallback(async () => {
+    if (!user) {
+      setPlaylists([]);
+      setActivePlaylistId('');
+      setQueue([]);
+      queueHydratedRef.current = false;
+      return;
+    }
+    try {
+      const [plRes, qRes] = await Promise.all([
+        cmsApi.getMyPlaylists(),
+        cmsApi.getQueue().catch(() => ({ items: [], autoNext: true })),
+      ]);
+      setPlaylists(plRes.playlists);
+      setActivePlaylistId((prev) =>
+        plRes.playlists.some((p) => p.id === prev) ? prev : (plRes.playlists[0]?.id ?? '')
+      );
+      setQueue(qRes.items || []);
+      if (typeof qRes.autoNext === 'boolean') {
+        setAutoNext(qRes.autoNext);
+      }
+      queueHydratedRef.current = true;
+    } catch {
+      // ignore transient CMS errors
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void syncAccountData();
+  }, [syncAccountData]);
+
+  // Persist user preferences & history
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_LANG_KEY, lang);
@@ -247,21 +311,14 @@ export default function App() {
     }
   }, [lastPlayed]);
 
+  // Sync queue changes back to Payload CMS when authenticated
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_PLAYLISTS_KEY, JSON.stringify(playlists));
-    } catch {
-      // ignore
-    }
-  }, [playlists]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_QUEUE_KEY, JSON.stringify(queue));
-    } catch {
-      // ignore
-    }
-  }, [queue]);
+    if (!user || !queueHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void cmsApi.saveQueue({ items: queue, autoNext }).catch(() => {});
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [user, queue, autoNext]);
 
   // Ref for auto-playing next track in queue or Auto Next when current track ends
   const playNextInQueueRef = useRef<() => void>(() => {});
@@ -446,40 +503,69 @@ export default function App() {
       if (items.length === 0) return;
       const mapped = items.map(ytmResultToPlaylistItem);
       const [first, ...rest] = mapped;
-      setQueue(rest);
+      if (user) {
+        setQueue(rest);
+      }
+      setActiveView('stage');
       void loadAndPlayItem(first);
       document.getElementById('stage')?.scrollIntoView({ behavior: 'smooth' });
     },
-    [ytmResultToPlaylistItem, loadAndPlayItem]
+    [user, ytmResultToPlaylistItem, loadAndPlayItem]
   );
 
   const handlePlayManyItems = useCallback(
     (items: PlaylistItem[]) => {
       if (items.length === 0) return;
       const [first, ...rest] = items;
-      setQueue(rest);
+      if (user) {
+        setQueue(rest);
+      }
+      setActiveView('stage');
       void loadAndPlayItem(first);
       document.getElementById('stage')?.scrollIntoView({ behavior: 'smooth' });
     },
-    [loadAndPlayItem]
+    [user, loadAndPlayItem]
   );
 
   const handleAddToQueue = (item: PlaylistItem) => {
+    if (!user) {
+      openAuthModal(t.auth.gateNotice, 'login');
+      return;
+    }
     setQueue((prev) => [...prev, item]);
   };
 
-  const handleAddItemToPlaylist = (plItem: PlaylistItem) => {
-    setPlaylists((prev) =>
-      prev.map((pl) => {
-        if (pl.id !== activePlaylistId) return pl;
-        if (pl.items.some((existing) => existing.id === plItem.id)) return pl;
-        return { ...pl, items: [...pl.items, plItem] };
-      })
-    );
+  const handleAddItemToPlaylist = async (plItem: PlaylistItem) => {
+    if (!user) {
+      openAuthModal(t.auth.gateNotice, 'login');
+      return;
+    }
+    let target = playlists.find((p) => p.id === activePlaylistId) ?? playlists[0];
+    try {
+      if (!target) {
+        const created = await cmsApi.createPlaylist({
+          name: 'My Favorites',
+          description: 'Saved tracks on Z Music',
+          visibility: 'public',
+          items: [plItem],
+        });
+        setPlaylists([created.playlist]);
+        setActivePlaylistId(created.playlist.id);
+        return;
+      }
+      if (target.items.some((existing) => existing.id === plItem.id)) return;
+      const nextItems = [...target.items, plItem];
+      const updated = await cmsApi.updatePlaylist(target.id, { items: nextItems });
+      setPlaylists((prev) =>
+        prev.map((pl) => (pl.id === target.id ? updated.playlist : pl))
+      );
+    } catch {
+      // ignore transient errors
+    }
   };
 
   const handleAddYtmToPlaylist = (item: YtmSearchResult) => {
-    handleAddItemToPlaylist(ytmResultToPlaylistItem(item));
+    void handleAddItemToPlaylist(ytmResultToPlaylistItem(item));
   };
 
   const handleMergeFallbackPool = useCallback((items: YtmSearchResult[]) => {
@@ -494,26 +580,80 @@ export default function App() {
   const handlePlayPlaylist = (playlist: Playlist) => {
     if (playlist.items.length === 0) return;
     const [first, ...rest] = playlist.items;
-    setQueue(rest);
+    if (user) {
+      setQueue(rest);
+    }
+    setActiveView('stage');
     void loadAndPlayItem(first);
     setIsPlaylistOpen(false);
   };
 
-  const handleCreatePlaylist = (name: string) => {
-    const id = `pl-${Date.now()}`;
-    const created: Playlist = { id, name, items: [] };
-    setPlaylists((prev) => [...prev, created]);
-    setActivePlaylistId(id);
+  const handleCreatePlaylist = async (
+    name: string,
+    visibility: PlaylistVisibility = 'public'
+  ) => {
+    if (!user) {
+      openAuthModal(t.auth.gateNotice, 'login');
+      return;
+    }
+    try {
+      const res = await cmsApi.createPlaylist({ name, visibility });
+      setPlaylists((prev) => [res.playlist, ...prev]);
+      setActivePlaylistId(res.playlist.id);
+    } catch {
+      // ignore
+    }
   };
 
-  const handleDeletePlaylist = (id: string) => {
-    setPlaylists((prev) => {
-      const next = prev.filter((p) => p.id !== id);
-      if (activePlaylistId === id && next[0]) {
-        setActivePlaylistId(next[0].id);
-      }
-      return next;
-    });
+  const handleTogglePlaylistVisibility = async (playlist: Playlist) => {
+    if (!user) {
+      openAuthModal(t.auth.gateNotice, 'login');
+      return;
+    }
+    const next: PlaylistVisibility =
+      playlist.visibility === 'private' ? 'public' : 'private';
+    try {
+      const res = await cmsApi.updatePlaylist(playlist.id, { visibility: next });
+      setPlaylists((prev) =>
+        prev.map((pl) => (pl.id === playlist.id ? res.playlist : pl))
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDeletePlaylist = async (id: string) => {
+    if (!user) {
+      openAuthModal(t.auth.gateNotice, 'login');
+      return;
+    }
+    try {
+      await cmsApi.deletePlaylist(id);
+      setPlaylists((prev) => {
+        const next = prev.filter((p) => p.id !== id);
+        if (activePlaylistId === id) {
+          setActivePlaylistId(next[0]?.id ?? '');
+        }
+        return next;
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRemoveFromPlaylist = async (plId: string, itemId: string) => {
+    if (!user) return;
+    const target = playlists.find((p) => p.id === plId);
+    if (!target) return;
+    const nextItems = target.items.filter((i) => i.id !== itemId);
+    try {
+      const res = await cmsApi.updatePlaylist(plId, { items: nextItems });
+      setPlaylists((prev) =>
+        prev.map((pl) => (pl.id === plId ? res.playlist : pl))
+      );
+    } catch {
+      // ignore
+    }
   };
 
   const handleMoveQueueItem = (index: number, direction: -1 | 1) => {
@@ -537,7 +677,7 @@ export default function App() {
   // Keep document title in sync with active track
   useEffect(() => {
     document.title = activeTrack
-      ? `${activeTrack.title} — ${activeTrack.artist} · Lirik`
+      ? `${activeTrack.title} — ${activeTrack.artist} · Z Music`
       : t.footer.idleCaption;
   }, [activeTrack, t.footer.idleCaption]);
 
@@ -745,11 +885,26 @@ export default function App() {
         }}
       />
 
+      {/* Account Auth Modal (Sign In / Register) */}
+      <AuthModal
+        isOpen={authModalOpen}
+        initialTab={authModalTab}
+        reasonMessage={authModalReason}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={(signedInUser) => {
+          setUser(signedInUser);
+          setAuthModalReason(null);
+        }}
+        t={t}
+      />
+
       {/* Playlist & Next to Play Slide-Over Drawer */}
       <PlaylistDrawer
         isOpen={isPlaylistOpen}
         onClose={() => setIsPlaylistOpen(false)}
         t={t}
+        isAuthenticated={Boolean(user)}
+        onRequireAuth={(reason) => openAuthModal(reason || t.auth.gateNotice, 'login')}
         activeTrack={activeTrack}
         isPlaying={player.isPlaying}
         loadingItemId={loadingTrackId}
@@ -759,10 +914,12 @@ export default function App() {
         playlists={playlists}
         activePlaylistId={activePlaylistId}
         onSelectPlaylistId={setActivePlaylistId}
-        onCreatePlaylist={handleCreatePlaylist}
-        onDeletePlaylist={handleDeletePlaylist}
+        onCreatePlaylist={(name, visibility) => void handleCreatePlaylist(name, visibility)}
+        onTogglePlaylistVisibility={(pl) => void handleTogglePlaylistVisibility(pl)}
+        onDeletePlaylist={(id) => void handleDeletePlaylist(id)}
         onPlayItem={(item) => {
           setQueue((prev) => prev.filter((q) => q.id !== item.id));
+          setActiveView('stage');
           void loadAndPlayItem(item);
         }}
         onPlayPlaylist={handlePlayPlaylist}
@@ -770,25 +927,20 @@ export default function App() {
         onRemoveFromQueue={(idx) => setQueue((prev) => prev.filter((_, i) => i !== idx))}
         onMoveQueueItem={handleMoveQueueItem}
         onClearQueue={() => setQueue([])}
-        onRemoveFromPlaylist={(plId, itemId) =>
-          setPlaylists((prev) =>
-            prev.map((pl) =>
-              pl.id === plId ? { ...pl, items: pl.items.filter((i) => i.id !== itemId) } : pl
-            )
-          )
-        }
+        onRemoveFromPlaylist={(plId, itemId) => void handleRemoveFromPlaylist(plId, itemId)}
         onOpenSearch={() => setIsSearchOpen(true)}
       />
 
       {/* Floating Top Liquid-Glass Pill Navigation */}
-      <header className="fixed top-4 left-1/2 z-40 w-[calc(100%-2rem)] max-w-[1000px] -translate-x-1/2">
+      <header className="fixed top-4 left-1/2 z-40 w-[calc(100%-2rem)] max-w-[1120px] -translate-x-1/2">
         <nav
           aria-label={t.nav.ariaLabel}
           className="ui-glass flex items-center justify-between gap-2 rounded-full px-3 py-2 sm:px-4"
         >
-          <a
-            href="#stage"
-            className="flex min-w-0 items-center gap-2.5 pl-1 text-[13px] font-medium tracking-[-0.02em] text-[var(--p-fg)]"
+          <button
+            type="button"
+            onClick={() => navigateTo('stage')}
+            className="flex min-w-0 items-center gap-2.5 pl-1 text-left text-[13px] font-medium tracking-[-0.02em] text-[var(--p-fg)]"
           >
             {activeTrack?.thumbnail ? (
               <img
@@ -805,34 +957,76 @@ export default function App() {
                     <span className="animate-eq-3 h-full w-[2px] origin-bottom rounded-full bg-current" />
                   </span>
                 ) : (
-                  <Disc3 className="h-3.5 w-3.5" />
+                  <Disc3 className="h-3.5 w-3.5 text-[var(--brand)]" />
                 )}
               </span>
             )}
-            <span className="hidden max-w-[140px] truncate sm:inline">
-              {activeTrack ? activeTrack.title : 'Lirik'}
+            <span className="hidden max-w-[140px] truncate font-semibold sm:inline">
+              {activeTrack ? activeTrack.title : 'Z Music'}
             </span>
-            <span className="hidden max-w-[120px] truncate font-mono text-[11px] text-[var(--p-muted)] md:inline">
+            <span className="hidden max-w-[120px] truncate font-mono text-[11px] text-[var(--p-muted)] xl:inline">
               · {activeTrack ? activeTrack.artist : lang === 'id' ? 'ruang dengar' : 'listening room'}
             </span>
-          </a>
+          </button>
 
-          <div className="hidden items-center gap-4 font-mono text-[11px] uppercase tracking-wider text-[var(--p-muted)] lg:flex">
-            <a href="#stage" className="transition-colors hover:text-[var(--p-fg)]">
+          <div className="hidden items-center gap-3.5 font-mono text-[11px] uppercase tracking-wider text-[var(--p-muted)] lg:flex">
+            <button
+              type="button"
+              onClick={() => navigateTo('stage')}
+              className={`transition-colors hover:text-[var(--p-fg)] ${
+                activeView === 'stage' ? 'text-[var(--p-fg)]' : ''
+              }`}
+            >
               {t.nav.stage}
-            </a>
-            <a href="#discover" className="transition-colors hover:text-[var(--p-fg)]">
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (activeView !== 'stage') {
+                  navigateTo('stage');
+                  setTimeout(() => {
+                    document.getElementById('discover')?.scrollIntoView({ behavior: 'smooth' });
+                  }, 100);
+                } else {
+                  document.getElementById('discover')?.scrollIntoView({ behavior: 'smooth' });
+                }
+              }}
+              className="transition-colors hover:text-[var(--p-fg)]"
+            >
               {t.nav.discover}
-            </a>
-            {activeTrack && activeTrack.snippets.length > 0 && (
-              <a href="#potongan" className="transition-colors hover:text-[var(--p-fg)]">
-                {t.nav.snippets}
-              </a>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTo('community')}
+              className={`inline-flex items-center gap-1 transition-colors hover:text-[var(--p-fg)] ${
+                activeView === 'community' ? 'text-[var(--brand-text)]' : ''
+              }`}
+            >
+              <Users className="h-3 w-3" />
+              <span>{t.nav.community}</span>
+            </button>
+            {user && (
+              <button
+                type="button"
+                onClick={() => navigateTo('profile', user.username)}
+                className={`transition-colors hover:text-[var(--p-fg)] ${
+                  activeView === 'profile' ? 'text-[var(--brand-text)]' : ''
+                }`}
+              >
+                {t.nav.profile}
+              </button>
             )}
-            {activeTrack && (
-              <a href="#lirik" className="transition-colors hover:text-[var(--p-fg)]">
-                {t.nav.lyrics}
-              </a>
+            {canAccessAdmin && (
+              <button
+                type="button"
+                onClick={() => navigateTo('admin')}
+                className={`inline-flex items-center gap-1 transition-colors hover:text-[var(--p-fg)] ${
+                  activeView === 'admin' ? 'text-[var(--brand-text)]' : ''
+                }`}
+              >
+                <Shield className="h-3 w-3" />
+                <span>{t.nav.admin}</span>
+              </button>
             )}
           </div>
 
@@ -845,7 +1039,7 @@ export default function App() {
             >
               <Search className="h-3.5 w-3.5 text-[var(--p-muted)]" />
               <span className="hidden sm:inline">{t.search.submit}</span>
-              <kbd className="hidden rounded border border-[var(--p-border)] px-1 py-0.5 text-[9px] text-[var(--p-muted)] md:inline">
+              <kbd className="hidden rounded border border-[var(--p-border)] px-1 py-0.5 text-[9px] text-[var(--p-muted)] xl:inline">
                 ⌘K
               </kbd>
             </button>
@@ -858,7 +1052,7 @@ export default function App() {
             >
               <ListMusic className="h-3.5 w-3.5 text-[var(--p-muted)]" />
               <span className="hidden sm:inline">Playlist</span>
-              {queue.length > 0 && (
+              {user && queue.length > 0 && (
                 <span className="rounded-full bg-[var(--p-surface)] px-1.5 py-0.5 text-[10px] text-[var(--brand-text)]">
                   {queue.length}
                 </span>
@@ -887,6 +1081,28 @@ export default function App() {
               <span className="hidden sm:inline">{player.isPlaying ? t.nav.pause : t.nav.play}</span>
             </button>
 
+            {/* Account Pill (Profile or Sign In) */}
+            {user ? (
+              <button
+                type="button"
+                onClick={() => navigateTo('profile', user.username)}
+                aria-label="Open your profile"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--brand-text)]/40 bg-[var(--p-card)] px-3 font-mono text-[11px] text-[var(--p-fg)] transition-colors hover:border-[var(--brand-text)]"
+              >
+                <User className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+                <span className="hidden max-w-[90px] truncate md:inline">@{user.username}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openAuthModal(undefined, 'login')}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--p-border)] bg-[var(--p-card)] px-3 font-mono text-[11px] text-[var(--p-fg)] transition-colors hover:border-[var(--brand-text)]/60"
+              >
+                <User className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+                <span>{t.nav.signIn}</span>
+              </button>
+            )}
+
             {/* Language Switcher (ID <-> EN) */}
             <button
               type="button"
@@ -910,6 +1126,50 @@ export default function App() {
           </div>
         </nav>
       </header>
+
+      {activeView === 'community' && (
+        <CommunityView
+          currentUser={user}
+          onRequireAuth={(reason) => openAuthModal(reason || t.auth.gateNotice, 'login')}
+          onSelectUsername={(uname) => navigateTo('profile', uname)}
+          onBackToStage={() => navigateTo('stage')}
+          onPlayItem={(item) => {
+            setActiveView('stage');
+            void loadAndPlayItem(item);
+          }}
+        />
+      )}
+
+      {activeView === 'profile' && (
+        <ProfileView
+          username={profileUsername || user?.username || 'nadia'}
+          currentUser={user}
+          onUserUpdated={(updated) => setUser(updated)}
+          onSignOut={async () => {
+            await logout();
+            navigateTo('stage');
+          }}
+          onRequireAuth={(reason) => openAuthModal(reason || t.auth.gateNotice, 'login')}
+          onSelectUsername={(uname) => navigateTo('profile', uname)}
+          onBackToStage={() => navigateTo('stage')}
+          onPlayPlaylist={handlePlayPlaylist}
+          onPlayItem={(item) => {
+            setActiveView('stage');
+            void loadAndPlayItem(item);
+          }}
+          onPlaylistsChanged={() => void syncAccountData()}
+        />
+      )}
+
+      {activeView === 'admin' && canAccessAdmin && (
+        <AdminRbacView
+          onBackToStage={() => navigateTo('stage')}
+          onRbacChanged={refreshUser}
+        />
+      )}
+
+      {activeView === 'stage' && (
+        <>
 
       {/* =================== HERO SECTION: VAPOR-IN LYRIC STAGE + 4 ATMOSPHERE BACKGROUNDS =================== */}
       <section
@@ -1570,6 +1830,8 @@ export default function App() {
           </section>
 
           <SectionDividerTicks />
+        </>
+      )}
         </>
       )}
 

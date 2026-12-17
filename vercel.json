@@ -1,0 +1,24 @@
+{
+  "services": {
+    "web": {
+      "root": ".",
+      "framework": "vite",
+      "buildCommand": "npm run build",
+      "outputDirectory": "dist",
+      "rewrites": [
+        { "source": "/(.*)", "destination": "/index.html" }
+      ]
+    },
+    "cms": {
+      "root": "cms",
+      "framework": "nextjs"
+    }
+  },
+  "rewrites": [
+    { "source": "/admin", "destination": { "service": "cms" } },
+    { "source": "/admin/(.*)", "destination": { "service": "cms" } },
+    { "source": "/_next/(.*)", "destination": { "service": "cms" } },
+    { "source": "/api/(.*)", "destination": { "service": "cms" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}

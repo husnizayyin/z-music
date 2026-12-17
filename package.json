@@ -1,11 +1,14 @@
 {
-  "name": "lyrics-showcase",
-  "version": "1.0.0",
+  "name": "z-music",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:cms": "npm --prefix cms run dev",
+    "seed:cms": "npm --prefix cms run seed",
     "build": "tsc -b && vite build",
+    "build:cms": "npm --prefix cms run build",
     "preview": "vite preview"
   },
   "dependencies": {

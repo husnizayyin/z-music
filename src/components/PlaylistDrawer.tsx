@@ -3,9 +3,11 @@ import {
   ArrowDown,
   ArrowUp,
   Disc3,
+  Globe,
   ListMusic,
   ListPlus,
   Loader2,
+  Lock,
   Play,
   Plus,
   Radio,
@@ -14,13 +16,15 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import type { ActiveTrack, Playlist, PlaylistItem } from '../types/music';
+import type { ActiveTrack, Playlist, PlaylistItem, PlaylistVisibility } from '../types/music';
 import type { TranslationDict } from '../i18n/translations';
 
 interface PlaylistDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   t: TranslationDict;
+  isAuthenticated: boolean;
+  onRequireAuth: (reason?: string) => void;
   activeTrack: ActiveTrack | null;
   isPlaying: boolean;
   loadingItemId: string | null;
@@ -30,7 +34,8 @@ interface PlaylistDrawerProps {
   playlists: Playlist[];
   activePlaylistId: string;
   onSelectPlaylistId: (id: string) => void;
-  onCreatePlaylist: (name: string) => void;
+  onCreatePlaylist: (name: string, visibility: PlaylistVisibility) => void;
+  onTogglePlaylistVisibility: (playlist: Playlist) => void;
   onDeletePlaylist: (id: string) => void;
   onPlayItem: (item: PlaylistItem) => void;
   onPlayPlaylist: (playlist: Playlist) => void;
@@ -46,6 +51,8 @@ export function PlaylistDrawer({
   isOpen,
   onClose,
   t,
+  isAuthenticated,
+  onRequireAuth,
   activeTrack,
   isPlaying,
   loadingItemId,
@@ -56,6 +63,7 @@ export function PlaylistDrawer({
   activePlaylistId,
   onSelectPlaylistId,
   onCreatePlaylist,
+  onTogglePlaylistVisibility,
   onDeletePlaylist,
   onPlayItem,
   onPlayPlaylist,
@@ -68,6 +76,8 @@ export function PlaylistDrawer({
 }: PlaylistDrawerProps) {
   const [tab, setTab] = useState<'queue' | 'playlists'>('queue');
   const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [newPlaylistVisibility, setNewPlaylistVisibility] =
+    useState<PlaylistVisibility>('public');
   const [showCreateForm, setShowCreateForm] = useState(false);
 
   const selectedPlaylist =
@@ -86,8 +96,9 @@ export function PlaylistDrawer({
     e.preventDefault();
     const trimmed = newPlaylistName.trim();
     if (!trimmed) return;
-    onCreatePlaylist(trimmed);
+    onCreatePlaylist(trimmed, newPlaylistVisibility);
     setNewPlaylistName('');
+    setNewPlaylistVisibility('public');
     setShowCreateForm(false);
   };
 
@@ -176,7 +187,29 @@ export function PlaylistDrawer({
 
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-4">
-              {tab === 'queue' ? (
+              {!isAuthenticated ? (
+                <div className="flex h-full flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--p-border)] bg-[var(--p-card)]/60 p-6 text-center">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--p-border)] bg-[var(--p-card-deep)] text-[var(--brand-text)]">
+                    <Lock className="h-5 w-5" />
+                  </div>
+                  <h3 className="mt-4 text-[16px] font-semibold text-[var(--p-fg)]">
+                    Account required
+                  </h3>
+                  <p className="mt-1.5 max-w-xs text-[13px] leading-relaxed text-[var(--p-muted)]">
+                    {t.auth.gateNotice}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onRequireAuth(t.auth.gateNotice);
+                    }}
+                    className="mt-5 inline-flex h-10 items-center justify-center rounded-full bg-[var(--p-fg)] px-5 font-mono text-[11px] font-medium text-[var(--p-bg)]"
+                  >
+                    {t.auth.signInTab} / {t.auth.registerTab}
+                  </button>
+                </div>
+              ) : tab === 'queue' ? (
                 <div className="space-y-5">
                   {/* Now Playing */}
                   <div>
@@ -404,7 +437,7 @@ export function PlaylistDrawer({
                   {showCreateForm && (
                     <form
                       onSubmit={handleCreateSubmit}
-                      className="flex items-center gap-2 rounded-xl border border-[var(--p-border)] bg-[var(--p-card)] p-2.5"
+                      className="space-y-2 rounded-xl border border-[var(--p-border)] bg-[var(--p-card)] p-3"
                     >
                       <input
                         id="new-playlist-name"
@@ -413,25 +446,76 @@ export function PlaylistDrawer({
                         value={newPlaylistName}
                         onChange={(e) => setNewPlaylistName(e.target.value)}
                         placeholder={t.drawer.newPlaylistPlaceholder}
-                        className="h-9 flex-1 rounded-lg border border-[var(--p-border)] bg-[var(--p-card-deep)] px-3 text-[13px] text-[var(--p-fg)] focus:border-[var(--brand-text)] focus:outline-none"
+                        className="h-9 w-full rounded-lg border border-[var(--p-border)] bg-[var(--p-card-deep)] px-3 text-[13px] text-[var(--p-fg)] focus:border-[var(--brand-text)] focus:outline-none"
                       />
-                      <button
-                        type="submit"
-                        className="h-9 rounded-lg bg-[var(--p-fg)] px-3.5 font-mono text-[11px] font-medium text-[var(--p-bg)]"
-                      >
-                        {t.drawer.save}
-                      </button>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="inline-flex rounded-lg border border-[var(--p-border)] bg-[var(--p-card-deep)] p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setNewPlaylistVisibility('public')}
+                            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-mono text-[10.5px] ${
+                              newPlaylistVisibility === 'public'
+                                ? 'bg-[var(--p-fg)] text-[var(--p-bg)]'
+                                : 'text-[var(--p-muted)]'
+                            }`}
+                          >
+                            <Globe className="h-3 w-3" />
+                            <span>{t.auth.publicLabel}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setNewPlaylistVisibility('private')}
+                            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-mono text-[10.5px] ${
+                              newPlaylistVisibility === 'private'
+                                ? 'bg-[var(--p-fg)] text-[var(--p-bg)]'
+                                : 'text-[var(--p-muted)]'
+                            }`}
+                          >
+                            <Lock className="h-3 w-3" />
+                            <span>{t.auth.privateLabel}</span>
+                          </button>
+                        </div>
+                        <button
+                          type="submit"
+                          className="h-8 rounded-lg bg-[var(--p-fg)] px-3.5 font-mono text-[11px] font-medium text-[var(--p-bg)]"
+                        >
+                          {t.drawer.save}
+                        </button>
+                      </div>
                     </form>
                   )}
 
                   {/* Selected Playlist Header + Play All */}
                   {selectedPlaylist && (
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between rounded-xl border border-[var(--p-border)] bg-[var(--p-card)] p-3.5">
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--p-border)] bg-[var(--p-card)] p-3.5">
                         <div className="min-w-0">
-                          <h3 className="truncate text-[15px] font-semibold text-[var(--p-fg)]">
-                            {selectedPlaylist.name}
-                          </h3>
+                          <div className="flex items-center gap-2">
+                            <h3 className="truncate text-[15px] font-semibold text-[var(--p-fg)]">
+                              {selectedPlaylist.name}
+                            </h3>
+                            <button
+                              type="button"
+                              onClick={() => onTogglePlaylistVisibility(selectedPlaylist)}
+                              title="Toggle Public / Private"
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[9.5px] uppercase ${
+                                selectedPlaylist.visibility !== 'private'
+                                  ? 'bg-[var(--brand)]/15 text-[var(--brand-text)]'
+                                  : 'bg-[var(--p-surface)] text-[var(--p-muted)]'
+                              }`}
+                            >
+                              {selectedPlaylist.visibility !== 'private' ? (
+                                <Globe className="h-2.5 w-2.5" />
+                              ) : (
+                                <Lock className="h-2.5 w-2.5" />
+                              )}
+                              <span>
+                                {selectedPlaylist.visibility !== 'private'
+                                  ? t.auth.publicLabel
+                                  : t.auth.privateLabel}
+                              </span>
+                            </button>
+                          </div>
                           <p className="font-mono text-[11px] text-[var(--p-muted)]">
                             {selectedPlaylist.items.length} {t.drawer.tracks}
                             {selectedPlaylist.description

@@ -58,12 +58,19 @@ export interface CuratedMix {
   tracks: YtmSearchResult[];
 }
 
+export type PlaylistVisibility = 'public' | 'private';
+
 export interface Playlist {
   id: string;
   name: string;
   description?: string;
+  visibility: PlaylistVisibility;
+  ownerId?: string;
   isSystem?: boolean;
   items: PlaylistItem[];
+  trackCount?: number;
+  updatedAt?: string;
+  createdAt?: string;
 }
 
 export interface ActiveTrack {

@@ -1,1 +1,11 @@
 node_modules
+dist
+.env
+.env.local
+cms/.env
+cms/.env.local
+cms/.next
+cms/node_modules
+runtest-*/
+tsconfig.tsbuildinfo
+*.log
