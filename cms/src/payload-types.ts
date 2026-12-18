@@ -74,6 +74,7 @@ export interface Config {
     queues: Queue;
     follows: Follow;
     activities: Activity;
+    'telemetry-events': TelemetryEvent;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -88,6 +89,7 @@ export interface Config {
     queues: QueuesSelect<false> | QueuesSelect<true>;
     follows: FollowsSelect<false> | FollowsSelect<true>;
     activities: ActivitiesSelect<false> | ActivitiesSelect<true>;
+    'telemetry-events': TelemetryEventsSelect<false> | TelemetryEventsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -290,6 +292,43 @@ export interface Activity {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "telemetry-events".
+ */
+export interface TelemetryEvent {
+  id: number;
+  eventName: string;
+  clientId: string;
+  user?: (number | null) | User;
+  country?: string | null;
+  region?: string | null;
+  city?: string | null;
+  pagePath?: string | null;
+  activeView?: string | null;
+  buttonName?: string | null;
+  buttonLabel?: string | null;
+  buttonSection?: string | null;
+  trackId?: string | null;
+  videoId?: string | null;
+  trackTitle?: string | null;
+  trackArtist?: string | null;
+  playlistId?: string | null;
+  playlistName?: string | null;
+  durationSeconds?: number | null;
+  source?: ('web_beacon' | 'backend') | null;
+  metadata?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -339,6 +378,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'activities';
         value: number | Activity;
+      } | null)
+    | ({
+        relationTo: 'telemetry-events';
+        value: number | TelemetryEvent;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -500,6 +543,34 @@ export interface ActivitiesSelect<T extends boolean = true> {
   trackThumbnail?: T;
   trackVideoId?: T;
   visibility?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "telemetry-events_select".
+ */
+export interface TelemetryEventsSelect<T extends boolean = true> {
+  eventName?: T;
+  clientId?: T;
+  user?: T;
+  country?: T;
+  region?: T;
+  city?: T;
+  pagePath?: T;
+  activeView?: T;
+  buttonName?: T;
+  buttonLabel?: T;
+  buttonSection?: T;
+  trackId?: T;
+  videoId?: T;
+  trackTitle?: T;
+  trackArtist?: T;
+  playlistId?: T;
+  playlistName?: T;
+  durationSeconds?: T;
+  source?: T;
+  metadata?: T;
   updatedAt?: T;
   createdAt?: T;
 }
