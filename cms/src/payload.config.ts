@@ -11,6 +11,7 @@ import { Playlists } from './collections/Playlists';
 import { Queues } from './collections/Queues';
 import { Follows } from './collections/Follows';
 import { Activities } from './collections/Activities';
+import { TelemetryEvents } from './collections/TelemetryEvents';
 import { zmusicEndpoints } from './endpoints/zmusic';
 
 const filename = fileURLToPath(import.meta.url);
@@ -66,7 +67,7 @@ export default buildConfig({
   },
   cors: allowedOrigins,
   csrf: allowedOrigins,
-  collections: [Users, Roles, Modules, Playlists, Queues, Follows, Activities],
+  collections: [Users, Roles, Modules, Playlists, Queues, Follows, Activities, TelemetryEvents],
   endpoints: zmusicEndpoints,
   editor: lexicalEditor({}),
   secret: payloadSecret || 'zmusic-dev-only-secret-do-not-use-in-prod',

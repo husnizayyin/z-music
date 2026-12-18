@@ -7,10 +7,13 @@ import {
   resolveUserRole,
   type PopulatedRole,
 } from '../lib/rbac';
+import { ALLOWED_CLIENT_TELEMETRY_EVENTS } from '../lib/ga4';
 import {
-  ALLOWED_CLIENT_TELEMETRY_EVENTS,
-  sendGa4ServerEvent,
-} from '../lib/ga4';
+  computeRealtimeInsights,
+  parseInsightsRange,
+  recordTelemetryEvent,
+  subscribeTelemetryUpdates,
+} from '../lib/telemetryInsights';
 
 function json(data: unknown, status = 200, headers?: Record<string, string>): Response {
   return new Response(JSON.stringify(data), {
@@ -210,9 +213,11 @@ export const zmusicEndpoints: Endpoint[] = [
         );
         const stats = await getUserStats(req, loginResult.user.id);
 
-        void sendGa4ServerEvent(req, {
+        void recordTelemetryEvent(req, {
           name: 'sign_up',
           userId: loginResult.user.id,
+          source: 'backend',
+          forwardToGa4: true,
           params: {
             method: 'email_password',
             value: 1,
@@ -285,9 +290,11 @@ export const zmusicEndpoints: Endpoint[] = [
         );
         const stats = await getUserStats(req, loginResult.user.id);
 
-        void sendGa4ServerEvent(req, {
+        void recordTelemetryEvent(req, {
           name: 'sign_up',
           userId: loginResult.user.id,
+          source: 'backend',
+          forwardToGa4: true,
           params: {
             method: 'email_password',
             value: 1,
@@ -864,9 +871,11 @@ export const zmusicEndpoints: Endpoint[] = [
         },
       });
 
-      void sendGa4ServerEvent(req, {
+      void recordTelemetryEvent(req, {
         name: 'playlist_created',
         userId: req.user.id,
+        source: 'backend',
+        forwardToGa4: true,
         params: {
           playlist_id: String(created.id),
           playlist_name: created.title,
@@ -878,9 +887,11 @@ export const zmusicEndpoints: Endpoint[] = [
 
       if (tracks.length > 0) {
         const firstTrack = tracks[0] as Record<string, unknown>;
-        void sendGa4ServerEvent(req, {
+        void recordTelemetryEvent(req, {
           name: 'favorite_song_add',
           userId: req.user.id,
+          source: 'backend',
+          forwardToGa4: true,
           params: {
             track_id: String(firstTrack.id || ''),
             video_id: String(firstTrack.videoId || ''),
@@ -965,9 +976,11 @@ export const zmusicEndpoints: Endpoint[] = [
           (t) => t && !prevIds.has(String(t.id || ''))
         );
         for (const track of addedTracks.slice(0, 5)) {
-          void sendGa4ServerEvent(req, {
+          void recordTelemetryEvent(req, {
             name: 'favorite_song_add',
             userId: req.user.id,
+            source: 'backend',
+            forwardToGa4: true,
             params: {
               track_id: String(track.id || ''),
               video_id: String(track.videoId || ''),
@@ -1378,16 +1391,119 @@ export const zmusicEndpoints: Endpoint[] = [
         body.params && typeof body.params === 'object' && !Array.isArray(body.params)
           ? (body.params as Record<string, unknown>)
           : {};
+      const forwardToGa4 = body.forwardToGa4 !== false;
 
-      const forwarded = await sendGa4ServerEvent(req, {
+      const result = await recordTelemetryEvent(req, {
         name,
         params,
         userId,
         clientId,
         source: 'web_beacon',
+        forwardToGa4,
       });
 
-      return json({ ok: true, forwarded }, 202);
+      return json({ ok: true, ...result }, 202);
+    },
+  },
+  // Realtime analytics insights snapshot (mirrors GA4 metrics from live backend telemetry)
+  {
+    path: '/zmusic/analytics/insights',
+    method: 'get',
+    handler: async (req) => {
+      if (!req.user) {
+        return json({ error: 'Authentication required.' }, 401);
+      }
+      const allowed =
+        (await reqHasPermission(req, 'roles', 'read')) ||
+        (await reqHasPermission(req, 'analytics', 'read'));
+      if (!allowed) {
+        return json({ error: 'You do not have permission to view analytics insights.' }, 403);
+      }
+
+      const url = new URL(req.url || 'http://localhost');
+      const range = parseInsightsRange(url.searchParams.get('range'));
+      const insights = await computeRealtimeInsights(req.payload, range);
+      return json(insights, 200, { 'Cache-Control': 'no-store' });
+    },
+  },
+  // Realtime SSE stream for live telemetry insights updates
+  {
+    path: '/zmusic/analytics/stream',
+    method: 'get',
+    handler: async (req) => {
+      if (!req.user) {
+        return json({ error: 'Authentication required.' }, 401);
+      }
+      const allowed =
+        (await reqHasPermission(req, 'roles', 'read')) ||
+        (await reqHasPermission(req, 'analytics', 'read'));
+      if (!allowed) {
+        return json({ error: 'You do not have permission to stream analytics insights.' }, 403);
+      }
+
+      const url = new URL(req.url || 'http://localhost');
+      const range = parseInsightsRange(url.searchParams.get('range'));
+      const encoder = new TextEncoder();
+
+      let unsubscribe: (() => void) | null = null;
+      let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+      let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
+      let closed = false;
+
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        if (unsubscribe) unsubscribe();
+        if (debounceTimer) clearTimeout(debounceTimer);
+        if (keepAliveTimer) clearInterval(keepAliveTimer);
+      };
+
+      const stream = new ReadableStream({
+        async start(controller) {
+          const pushSnapshot = async () => {
+            if (closed) return;
+            try {
+              const snapshot = await computeRealtimeInsights(req.payload, range);
+              controller.enqueue(
+                encoder.encode(`event: insights\ndata: ${JSON.stringify(snapshot)}\n\n`)
+              );
+            } catch {
+              // Ignore transient query errors on live stream.
+            }
+          };
+
+          await pushSnapshot();
+
+          unsubscribe = subscribeTelemetryUpdates(() => {
+            if (closed || debounceTimer) return;
+            debounceTimer = setTimeout(() => {
+              debounceTimer = null;
+              void pushSnapshot();
+            }, 1200);
+          });
+
+          keepAliveTimer = setInterval(() => {
+            if (closed) return;
+            try {
+              controller.enqueue(encoder.encode(': keepalive\n\n'));
+            } catch {
+              cleanup();
+            }
+          }, 20_000);
+        },
+        cancel() {
+          cleanup();
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+        },
+      });
     },
   },
 ];

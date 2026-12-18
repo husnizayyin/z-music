@@ -5,6 +5,7 @@ type GaParamValue = string | number | boolean;
 const GA4_COLLECT_URL = 'https://www.google-analytics.com/mp/collect';
 
 export const ALLOWED_CLIENT_TELEMETRY_EVENTS = new Set([
+  'page_view',
   'visitor_session_start',
   'visit_duration',
   'song_listen_duration',

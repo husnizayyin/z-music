@@ -125,12 +125,17 @@ export function trackEvent(
   window.gtag?.('event', eventName, payload);
 }
 
-export function sendBackendTelemetryBeacon(eventName: string, params: GaParams = {}): void {
+export function sendBackendTelemetryBeacon(
+  eventName: string,
+  params: GaParams = {},
+  options?: { forwardToGa4?: boolean }
+): void {
   if (!isBrowser()) return;
   const payload = JSON.stringify({
     name: eventName,
     clientId: getGaClientId(),
     userId: currentUserId || undefined,
+    forwardToGa4: options?.forwardToGa4 ?? false,
     params: cleanParams(params),
   });
 
@@ -157,7 +162,7 @@ export function trackPageView(params: {
   language?: string;
 }): void {
   if (!isBrowser()) return;
-  trackEvent('page_view', {
+  const eventParams: GaParams = {
     page_path: params.pagePath,
     page_location: window.location.href,
     page_title: params.pageTitle || document.title,
@@ -166,7 +171,9 @@ export function trackPageView(params: {
     language: params.language,
     browser_locale: navigator.language,
     timezone: getTimezone(),
-  });
+  };
+  trackEvent('page_view', eventParams);
+  sendBackendTelemetryBeacon('page_view', eventParams, { forwardToGa4: false });
 }
 
 export function trackVisitorSessionOnce(params: {
@@ -194,7 +201,7 @@ export function trackVisitorSessionOnce(params: {
   };
 
   trackEvent('visitor_session_start', eventParams);
-  sendBackendTelemetryBeacon('visitor_session_start', eventParams);
+  sendBackendTelemetryBeacon('visitor_session_start', eventParams, { forwardToGa4: false });
 }
 
 export function trackSignUp(userId: string | number, method = 'email_password'): void {
@@ -236,7 +243,8 @@ export function trackFavoriteSong(
   }
 ): void {
   const isFavorites = params.playlistName.toLowerCase().includes('favorite');
-  trackEvent(action === 'add' ? 'favorite_song_add' : 'favorite_song_remove', {
+  const eventName = action === 'add' ? 'favorite_song_add' : 'favorite_song_remove';
+  const eventParams: GaParams = {
     track_id: params.track.trackId,
     video_id: params.track.videoId,
     track_title: params.track.title.slice(0, 100),
@@ -246,14 +254,19 @@ export function trackFavoriteSong(
     playlist_name: params.playlistName.slice(0, 100),
     is_favorites_playlist: isFavorites,
     value: 1,
-  });
+  };
+  trackEvent(eventName, eventParams);
+  // Backend PATCH/POST playlists already records favorite_song_add; mirror removals here.
+  if (action === 'remove') {
+    sendBackendTelemetryBeacon(eventName, eventParams, { forwardToGa4: false });
+  }
 }
 
 export function trackSongPlay(params: {
   track: Ga4TrackInfo;
   appCountry: string;
 }): void {
-  trackEvent('song_play', {
+  const eventParams: GaParams = {
     track_id: params.track.trackId,
     video_id: params.track.videoId,
     track_title: params.track.title.slice(0, 100),
@@ -261,7 +274,9 @@ export function trackSongPlay(params: {
     source: params.track.source || 'youtube',
     app_country: params.appCountry,
     value: 1,
-  });
+  };
+  trackEvent('song_play', eventParams);
+  sendBackendTelemetryBeacon('song_play', eventParams, { forwardToGa4: false });
 }
 
 export function trackSongListenDuration(
@@ -297,9 +312,9 @@ export function trackSongListenDuration(
   };
 
   trackEvent('song_listen_duration', eventParams, options);
-  if (options?.beacon) {
-    sendBackendTelemetryBeacon('song_listen_duration', eventParams);
-  }
+  sendBackendTelemetryBeacon('song_listen_duration', eventParams, {
+    forwardToGa4: Boolean(options?.beacon),
+  });
 }
 
 export function startVisitDurationTracker(getContext: () => { activeView: string; appCountry: string }): () => void {
@@ -339,9 +354,9 @@ export function startVisitDurationTracker(getContext: () => { activeView: string
     };
 
     trackEvent('visit_duration', eventParams, { beacon });
-    if (beacon) {
-      sendBackendTelemetryBeacon('visit_duration', eventParams);
-    }
+    sendBackendTelemetryBeacon('visit_duration', eventParams, {
+      forwardToGa4: beacon,
+    });
   };
 
   const intervalId = window.setInterval(() => {
@@ -414,13 +429,15 @@ export function initButtonClickTracking(): () => void {
     const buttonName = explicitName ? slugifyLabel(explicitName) : slugifyLabel(rawLabel);
     const section = resolveButtonSection(button);
 
-    trackEvent('button_click', {
+    const eventParams: GaParams = {
       button_name: buttonName,
       button_label: rawLabel.slice(0, 80),
       button_section: section,
       page_path: window.location.pathname || '/',
       value: 1,
-    });
+    };
+    trackEvent('button_click', eventParams);
+    sendBackendTelemetryBeacon('button_click', eventParams, { forwardToGa4: false });
   };
 
   // Capture phase ensures clicks that stopPropagation inside modals still get counted.
