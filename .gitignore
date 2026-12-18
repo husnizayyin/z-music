@@ -6,6 +6,11 @@ cms/.env
 cms/.env.local
 cms/.next
 cms/node_modules
+mobile/node_modules
+mobile/.expo
+mobile/android/.gradle
+mobile/android/build
+mobile/android/app/build
 runtest-*/
 tsconfig.tsbuildinfo
 *.log
