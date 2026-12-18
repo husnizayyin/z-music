@@ -1,8 +1,75 @@
 import type { Payload, PayloadRequest } from 'payload';
 import { extractGaClientId, extractGeoContext, sendGa4ServerEvent } from './ga4';
+import { countryCodeToName, resolveCityCoords, type LonLat } from './geoCoords';
 import { extractId } from './rbac';
 
-export type InsightsRange = '1h' | '24h' | '7d' | '30d' | 'all';
+export type InsightsRange = '1h' | '24h' | '7d' | '28d' | '30d' | '90d' | 'all';
+
+export interface DailyTrendPoint {
+  date: string;
+  label: string;
+  activeUsers: number;
+  pageViews: number;
+  songPlays: number;
+  events: number;
+  avgEngagementSeconds: number;
+}
+
+export interface CountryInsightItem {
+  country: string;
+  countryId: string;
+  countryName: string;
+  uniqueVisitors: number;
+  activeUsers: number;
+  sessions: number;
+  events: number;
+  percentage: number;
+  sharePct: number;
+}
+
+export interface CityInsightItem {
+  city: string;
+  country: string;
+  countryId: string;
+  activeUsers: number;
+  sessions: number;
+  events: number;
+  sharePct: number;
+  coords: LonLat | null;
+}
+
+export interface ViewBreakdownItem {
+  name: string;
+  events: number;
+  uniqueVisitors: number;
+  sharePct: number;
+}
+
+export interface AudienceSegmentItem {
+  segment: 'New' | 'Returning';
+  users: number;
+  sessions: number;
+  sharePct: number;
+}
+
+export interface TrackedActionItem {
+  eventName: string;
+  label: string;
+  isKeyEvent: boolean;
+  count: number;
+  uniqueUsers: number;
+}
+
+export interface TopPageItem {
+  path: string;
+  view: string;
+  pageViews: number;
+  activeUsers: number;
+  events: number;
+  avgDurationSeconds: number;
+}
+
+export type TelemetryInsightsResponse = Awaited<ReturnType<typeof computeRealtimeInsights>>;
 
 type TelemetryListener = () => void;
 const realtimeListeners = new Set<TelemetryListener>();
@@ -46,6 +113,57 @@ function formatDuration(seconds: number): string {
   if (hrs > 0) return `${hrs}h ${mins}m ${rem}s`;
   if (mins > 0) return `${mins}m ${rem}s`;
   return `${rem}s`;
+}
+
+const EVENT_LABELS: Record<string, { label: string; keyEvent: boolean }> = {
+  song_play: { label: 'Song Plays', keyEvent: true },
+  favorite_song_add: { label: 'Favorite Song Adds', keyEvent: true },
+  playlist_created: { label: 'Playlists Created', keyEvent: true },
+  sign_up: { label: 'Account Sign Ups', keyEvent: true },
+  song_listen_duration: { label: 'Song Listen Sessions', keyEvent: false },
+  button_click: { label: 'Button Clicks', keyEvent: false },
+  page_view: { label: 'Page Views', keyEvent: false },
+  visitor_session_start: { label: 'Session Starts', keyEvent: false },
+  visit_duration: { label: 'Visit Duration Beacons', keyEvent: false },
+  login: { label: 'User Logins', keyEvent: false },
+  favorite_song_remove: { label: 'Favorite Removals', keyEvent: false },
+  follow_user: { label: 'User Follows', keyEvent: false },
+};
+
+function humanizeEventName(eventName: string): { label: string; isKeyEvent: boolean } {
+  const known = EVENT_LABELS[eventName];
+  if (known) return { label: known.label, isKeyEvent: known.keyEvent };
+  const label = eventName
+    .split('_')
+    .filter(Boolean)
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+    .join(' ');
+  return { label: label || eventName, isKeyEvent: false };
+}
+
+function formatBucketLabel(date: Date, hourly: boolean): string {
+  if (hourly) {
+    return date.toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'UTC',
+    });
+  }
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+function bucketKey(date: Date, hourly: boolean): string {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  if (!hourly) return `${y}-${m}-${d}`;
+  const h = String(date.getUTCHours()).padStart(2, '0');
+  return `${y}-${m}-${d}T${h}:00Z`;
 }
 
 export async function recordTelemetryEvent(
@@ -129,8 +247,12 @@ function getRangeStart(range: InsightsRange): Date | null {
       return new Date(now - 24 * 60 * 60 * 1000);
     case '7d':
       return new Date(now - 7 * 24 * 60 * 60 * 1000);
+    case '28d':
+      return new Date(now - 28 * 24 * 60 * 60 * 1000);
     case '30d':
       return new Date(now - 30 * 24 * 60 * 60 * 1000);
+    case '90d':
+      return new Date(now - 90 * 24 * 60 * 60 * 1000);
     case 'all':
     default:
       return null;
@@ -138,15 +260,23 @@ function getRangeStart(range: InsightsRange): Date | null {
 }
 
 export function parseInsightsRange(raw: string | null | undefined): InsightsRange {
-  if (raw === '1h' || raw === '24h' || raw === '7d' || raw === '30d' || raw === 'all') {
+  if (
+    raw === '1h' ||
+    raw === '24h' ||
+    raw === '7d' ||
+    raw === '28d' ||
+    raw === '30d' ||
+    raw === '90d' ||
+    raw === 'all'
+  ) {
     return raw;
   }
-  return '24h';
+  return '28d';
 }
 
 export async function computeRealtimeInsights(
   payload: Payload,
-  range: InsightsRange = '24h'
+  range: InsightsRange = '28d'
 ) {
   const now = Date.now();
   const rangeStart = getRangeStart(range);
@@ -157,53 +287,62 @@ export async function computeRealtimeInsights(
     ? { createdAt: { greater_than_equal: rangeStart.toISOString() } }
     : undefined;
 
-  const [eventsRes, totalUsersRes, rangeUsersRes, totalPlaylistsRes, publicPlaylistsRes, rangePlaylistsRes] =
-    await Promise.all([
-      payload.find({
-        collection: 'telemetry-events' as never,
-        where: eventWhere as never,
-        sort: '-createdAt',
-        limit: 5000,
-        depth: 0,
-        overrideAccess: true,
-      }),
-      payload.count({
-        collection: 'users',
-        overrideAccess: true,
-      }),
-      rangeStart
-        ? payload.count({
-            collection: 'users',
-            where: { createdAt: { greater_than_equal: rangeStart.toISOString() } },
-            overrideAccess: true,
-          })
-        : Promise.resolve(null),
-      payload.count({
-        collection: 'playlists',
-        overrideAccess: true,
-      }),
-      payload.count({
-        collection: 'playlists',
-        where: { visibility: { equals: 'public' } },
-        overrideAccess: true,
-      }),
-      rangeStart
-        ? payload.count({
-            collection: 'playlists',
-            where: { createdAt: { greater_than_equal: rangeStart.toISOString() } },
-            overrideAccess: true,
-          })
-        : Promise.resolve(null),
-    ]);
+  const [
+    eventsRes,
+    totalUsersRes,
+    rangeUsersRes,
+    totalPlaylistsRes,
+    publicPlaylistsRes,
+    rangePlaylistsRes,
+  ] = await Promise.all([
+    payload.find({
+      collection: 'telemetry-events' as never,
+      where: eventWhere as never,
+      sort: '-createdAt',
+      limit: 5000,
+      depth: 0,
+      overrideAccess: true,
+    }),
+    payload.count({
+      collection: 'users',
+      overrideAccess: true,
+    }),
+    rangeStart
+      ? payload.count({
+          collection: 'users',
+          where: { createdAt: { greater_than_equal: rangeStart.toISOString() } },
+          overrideAccess: true,
+        })
+      : Promise.resolve(null),
+    payload.count({
+      collection: 'playlists',
+      overrideAccess: true,
+    }),
+    payload.count({
+      collection: 'playlists',
+      where: { visibility: { equals: 'public' } },
+      overrideAccess: true,
+    }),
+    rangeStart
+      ? payload.count({
+          collection: 'playlists',
+          where: { createdAt: { greater_than_equal: rangeStart.toISOString() } },
+          overrideAccess: true,
+        })
+      : Promise.resolve(null),
+  ]);
 
   const docs = (eventsRes.docs || []) as unknown as Array<Record<string, unknown>>;
 
   const uniqueVisitors = new Set<string>();
+  const registeredVisitors = new Set<string>();
   const active5m = new Set<string>();
   const active30m = new Set<string>();
+  const visitorSessionCount = new Map<string, number>();
+  const visitorEventCount = new Map<string, number>();
+
   let totalSessions = 0;
   let totalPageViews = 0;
-
   let totalVisitSeconds = 0;
   const visitVisitors = new Set<string>();
 
@@ -216,7 +355,11 @@ export async function computeRealtimeInsights(
   let playlistCreatedEventsInRange = 0;
   let totalButtonClicks = 0;
 
-  const countryMap = new Map<string, { visitors: Set<string>; events: number }>();
+  const countryMap = new Map<string, { visitors: Set<string>; sessions: number; events: number }>();
+  const cityMap = new Map<
+    string,
+    { city: string; countryId: string; visitors: Set<string>; sessions: number; events: number }
+  >();
   const buttonMap = new Map<
     string,
     { buttonName: string; buttonLabel: string; buttonSection: string; count: number }
@@ -240,25 +383,156 @@ export async function computeRealtimeInsights(
     string,
     { trackId: string; videoId: string; title: string; artist: string; listenSeconds: number }
   >();
+  const viewMap = new Map<string, { visitors: Set<string>; events: number }>();
+  const sourceMap = new Map<string, { visitors: Set<string>; events: number }>();
+  const eventBreakdownMap = new Map<string, { visitors: Set<string>; count: number }>();
+  const pageMap = new Map<
+    string,
+    { path: string; view: string; visitors: Set<string>; pageViews: number; events: number; durationSec: number }
+  >();
+
+  // Prepare time-series trend buckets
+  const hourlyBuckets = range === '1h' || range === '24h';
+  const trendMap = new Map<
+    string,
+    {
+      date: string;
+      label: string;
+      visitors: Set<string>;
+      pageViews: number;
+      songPlays: number;
+      events: number;
+      engagementSeconds: number;
+    }
+  >();
+
+  if (rangeStart) {
+    const stepMs = hourlyBuckets ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+    const totalSteps = Math.min(90, Math.max(1, Math.ceil((now - rangeStart.getTime()) / stepMs)));
+    for (let i = totalSteps - 1; i >= 0; i -= 1) {
+      const d = new Date(now - i * stepMs);
+      const key = bucketKey(d, hourlyBuckets);
+      if (!trendMap.has(key)) {
+        trendMap.set(key, {
+          date: key,
+          label: formatBucketLabel(d, hourlyBuckets),
+          visitors: new Set<string>(),
+          pageViews: 0,
+          songPlays: 0,
+          events: 0,
+          engagementSeconds: 0,
+        });
+      }
+    }
+  }
 
   for (const doc of docs) {
     const eventName = String(doc.eventName || '');
     const clientId = String(doc.clientId || 'unknown');
     const createdMs = Date.parse(String(doc.createdAt || '')) || 0;
-    const country = String(doc.country || 'UNKNOWN').toUpperCase();
+    const countryId = String(doc.country || 'UNKNOWN').toUpperCase();
+    const cityRaw = String(doc.city || '').trim();
     const durationSec = asNumber(doc.durationSeconds);
+    const activeView = String(doc.activeView || '').trim() || 'stage';
+    const source = String(doc.source || 'web_beacon').trim();
+    const pagePath = String(doc.pagePath || '/').trim() || '/';
 
     uniqueVisitors.add(clientId);
+    if (doc.user) registeredVisitors.add(clientId);
     if (createdMs >= cutoff5m) active5m.add(clientId);
     if (createdMs >= cutoff30m) active30m.add(clientId);
+    visitorEventCount.set(clientId, (visitorEventCount.get(clientId) || 0) + 1);
 
-    const countryEntry = countryMap.get(country) || { visitors: new Set<string>(), events: 0 };
+    // Trend bucket
+    if (createdMs > 0) {
+      const d = new Date(createdMs);
+      const key = bucketKey(d, hourlyBuckets);
+      let bucket = trendMap.get(key);
+      if (!bucket) {
+        bucket = {
+          date: key,
+          label: formatBucketLabel(d, hourlyBuckets),
+          visitors: new Set<string>(),
+          pageViews: 0,
+          songPlays: 0,
+          events: 0,
+          engagementSeconds: 0,
+        };
+        trendMap.set(key, bucket);
+      }
+      bucket.visitors.add(clientId);
+      bucket.events += 1;
+      if (eventName === 'page_view') bucket.pageViews += 1;
+      if (eventName === 'song_play') bucket.songPlays += 1;
+      if (durationSec > 0) bucket.engagementSeconds += durationSec;
+    }
+
+    // Countries
+    const countryEntry = countryMap.get(countryId) || {
+      visitors: new Set<string>(),
+      sessions: 0,
+      events: 0,
+    };
     countryEntry.visitors.add(clientId);
     countryEntry.events += 1;
-    countryMap.set(country, countryEntry);
+    if (eventName === 'visitor_session_start') countryEntry.sessions += 1;
+    countryMap.set(countryId, countryEntry);
+
+    // Cities
+    if (countryId !== 'UNKNOWN' && /^[A-Z]{2}$/.test(countryId)) {
+      const cityLabel = cityRaw || countryCodeToName(countryId);
+      const cityKey = `${cityLabel.toLowerCase()}|${countryId}`;
+      const cityEntry = cityMap.get(cityKey) || {
+        city: cityLabel,
+        countryId,
+        visitors: new Set<string>(),
+        sessions: 0,
+        events: 0,
+      };
+      cityEntry.visitors.add(clientId);
+      cityEntry.events += 1;
+      if (eventName === 'visitor_session_start') cityEntry.sessions += 1;
+      cityMap.set(cityKey, cityEntry);
+    }
+
+    // Active views & sources
+    const viewEntry = viewMap.get(activeView) || { visitors: new Set<string>(), events: 0 };
+    viewEntry.visitors.add(clientId);
+    viewEntry.events += 1;
+    viewMap.set(activeView, viewEntry);
+
+    const sourceLabel = source === 'backend' ? 'Backend API' : 'Web Beacon';
+    const sourceEntry = sourceMap.get(sourceLabel) || { visitors: new Set<string>(), events: 0 };
+    sourceEntry.visitors.add(clientId);
+    sourceEntry.events += 1;
+    sourceMap.set(sourceLabel, sourceEntry);
+
+    // Event breakdown
+    if (eventName) {
+      const eb = eventBreakdownMap.get(eventName) || { visitors: new Set<string>(), count: 0 };
+      eb.visitors.add(clientId);
+      eb.count += 1;
+      eventBreakdownMap.set(eventName, eb);
+    }
+
+    // Top pages
+    const pageEntry = pageMap.get(pagePath) || {
+      path: pagePath,
+      view: activeView,
+      visitors: new Set<string>(),
+      pageViews: 0,
+      events: 0,
+      durationSec: 0,
+    };
+    pageEntry.visitors.add(clientId);
+    pageEntry.events += 1;
+    if (eventName === 'page_view') pageEntry.pageViews += 1;
+    if (durationSec > 0) pageEntry.durationSec += durationSec;
+    pageMap.set(pagePath, pageEntry);
 
     if (eventName === 'visitor_session_start') {
       totalSessions += 1;
+      visitorSessionCount.set(clientId, (visitorSessionCount.get(clientId) || 0) + 1);
     } else if (eventName === 'page_view') {
       totalPageViews += 1;
     } else if (eventName === 'visit_duration') {
@@ -329,24 +603,145 @@ export async function computeRealtimeInsights(
   }
 
   const totalUniqueVisitors = uniqueVisitors.size;
+  const totalEvents = docs.length;
+  const effectiveSessions = Math.max(totalSessions, totalUniqueVisitors);
   const avgVisitPerVisitor =
     visitVisitors.size > 0 ? Math.round(totalVisitSeconds / visitVisitors.size) : 0;
   const avgVisitPerSession =
-    totalSessions > 0 ? Math.round(totalVisitSeconds / totalSessions) : avgVisitPerVisitor;
+    effectiveSessions > 0 ? Math.round(totalVisitSeconds / effectiveSessions) : avgVisitPerVisitor;
   const avgListenPerPlay =
     totalSongPlays > 0 ? Math.round(totalListenSeconds / totalSongPlays) : 0;
 
-  const countries = Array.from(countryMap.entries())
-    .map(([country, data]) => ({
-      country,
-      uniqueVisitors: data.visitors.size,
-      events: data.events,
-      percentage:
+  // Engaged visitors: visitors who played a song, clicked a button, or stayed > 10s
+  let returningUsers = 0;
+  let returningSessions = 0;
+  let newUsers = 0;
+  let newSessions = 0;
+  for (const cid of uniqueVisitors) {
+    const sess = visitorSessionCount.get(cid) || 1;
+    const evs = visitorEventCount.get(cid) || 1;
+    if (sess > 1 || evs >= 5) {
+      returningUsers += 1;
+      returningSessions += sess;
+    } else {
+      newUsers += 1;
+      newSessions += sess;
+    }
+  }
+
+  const audienceSegments: AudienceSegmentItem[] = [
+    {
+      segment: 'New',
+      users: newUsers,
+      sessions: newSessions,
+      sharePct:
+        totalUniqueVisitors > 0 ? Math.round((newUsers / totalUniqueVisitors) * 1000) / 10 : 0,
+    },
+    {
+      segment: 'Returning',
+      users: returningUsers,
+      sessions: returningSessions,
+      sharePct:
+        totalUniqueVisitors > 0 ? Math.round((returningUsers / totalUniqueVisitors) * 1000) / 10 : 0,
+    },
+  ];
+
+  const countries: CountryInsightItem[] = Array.from(countryMap.entries())
+    .map(([countryId, data]) => {
+      const pct =
         totalUniqueVisitors > 0
           ? Math.round((data.visitors.size / totalUniqueVisitors) * 1000) / 10
-          : 0,
-    }))
+          : 0;
+      return {
+        country: countryId,
+        countryId,
+        countryName: countryCodeToName(countryId),
+        uniqueVisitors: data.visitors.size,
+        activeUsers: data.visitors.size,
+        sessions: Math.max(data.sessions, data.visitors.size),
+        events: data.events,
+        percentage: pct,
+        sharePct: pct,
+      };
+    })
     .sort((a, b) => b.uniqueVisitors - a.uniqueVisitors || b.events - a.events);
+
+  const cities: CityInsightItem[] = Array.from(cityMap.values())
+    .map((data) => {
+      const pct =
+        totalUniqueVisitors > 0
+          ? Math.round((data.visitors.size / totalUniqueVisitors) * 1000) / 10
+          : 0;
+      return {
+        city: data.city,
+        country: countryCodeToName(data.countryId),
+        countryId: data.countryId,
+        activeUsers: data.visitors.size,
+        sessions: Math.max(data.sessions, data.visitors.size),
+        events: data.events,
+        sharePct: pct,
+        coords: resolveCityCoords(data.city, data.countryId),
+      };
+    })
+    .sort((a, b) => b.activeUsers - a.activeUsers || b.events - a.events)
+    .slice(0, 60);
+
+  const dailyTrend: DailyTrendPoint[] = Array.from(trendMap.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((b) => ({
+      date: b.date,
+      label: b.label,
+      activeUsers: b.visitors.size,
+      pageViews: b.pageViews,
+      songPlays: b.songPlays,
+      events: b.events,
+      avgEngagementSeconds:
+        b.visitors.size > 0 ? Math.round(b.engagementSeconds / b.visitors.size) : 0,
+    }));
+
+  const activeViews: ViewBreakdownItem[] = Array.from(viewMap.entries())
+    .map(([name, data]) => ({
+      name: name.charAt(0).toUpperCase() + name.slice(1),
+      events: data.events,
+      uniqueVisitors: data.visitors.size,
+      sharePct: totalEvents > 0 ? Math.round((data.events / totalEvents) * 1000) / 10 : 0,
+    }))
+    .sort((a, b) => b.events - a.events);
+
+  const telemetrySources: ViewBreakdownItem[] = Array.from(sourceMap.entries())
+    .map(([name, data]) => ({
+      name,
+      events: data.events,
+      uniqueVisitors: data.visitors.size,
+      sharePct: totalEvents > 0 ? Math.round((data.events / totalEvents) * 1000) / 10 : 0,
+    }))
+    .sort((a, b) => b.events - a.events);
+
+  const trackedActions: TrackedActionItem[] = Array.from(eventBreakdownMap.entries())
+    .map(([eventName, data]) => {
+      const meta = humanizeEventName(eventName);
+      return {
+        eventName,
+        label: meta.label,
+        isKeyEvent: meta.isKeyEvent,
+        count: data.count,
+        uniqueUsers: data.visitors.size,
+      };
+    })
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 20);
+
+  const topPages: TopPageItem[] = Array.from(pageMap.values())
+    .map((p) => ({
+      path: p.path,
+      view: p.view,
+      pageViews: p.pageViews || p.events,
+      activeUsers: p.visitors.size,
+      events: p.events,
+      avgDurationSeconds: p.visitors.size > 0 ? Math.round(p.durationSec / p.visitors.size) : 0,
+    }))
+    .sort((a, b) => b.pageViews - a.pageViews || b.events - a.events)
+    .slice(0, 15);
 
   const topFavorites = Array.from(favoriteMap.values())
     .map((item) => ({
@@ -375,14 +770,18 @@ export async function computeRealtimeInsights(
 
   const totalPlaylists = totalPlaylistsRes.totalDocs;
   const publicPlaylists = publicPlaylistsRes.totalDocs;
+  const totalKeyEvents =
+    totalSongPlays + totalFavoriteAdds + playlistCreatedEventsInRange + signUpEventsInRange;
 
   return {
     range,
     generatedAt: new Date(now).toISOString(),
+    totalEvents,
+    totalKeyEvents,
     ga4: {
       gtmContainerId: process.env.GTM_CONTAINER_ID || 'GTM-W3VGG9N6',
       propertyId: process.env.GA4_PROPERTY_ID || '570901958',
-      measurementId: process.env.GA4_MEASUREMENT_ID || 'G-CPR2X317Y7',
+      measurementId: process.env.GA4_MEASUREMENT_ID || '',
       measurementProtocolConfigured: Boolean(
         process.env.GA4_MEASUREMENT_ID && process.env.GA4_API_SECRET
       ),
@@ -392,9 +791,20 @@ export async function computeRealtimeInsights(
       activeRealtime5m: active5m.size,
       activeRealtime30m: active30m.size,
       uniqueVisitors: totalUniqueVisitors,
-      totalSessions,
+      registeredVisitors: registeredVisitors.size,
+      totalSessions: effectiveSessions,
       totalPageViews,
+      viewsPerVisitor:
+        totalUniqueVisitors > 0
+          ? Math.round((totalPageViews / totalUniqueVisitors) * 100) / 100
+          : 0,
     },
+    dailyTrend,
+    activeViews,
+    telemetrySources,
+    audienceSegments,
+    trackedActions,
+    topPages,
     favoriteSongs: {
       totalFavoriteAdds,
       totalFavoriteRemoves,
@@ -424,6 +834,7 @@ export async function computeRealtimeInsights(
       signUpEventsInRange,
     },
     countries,
+    cities,
     buttonClicks: {
       totalClicks: totalButtonClicks,
       uniqueButtons: buttonMap.size,
@@ -440,6 +851,7 @@ export async function computeRealtimeInsights(
       id: String(d.id),
       eventName: String(d.eventName || ''),
       country: String(d.country || 'UNKNOWN'),
+      city: String(d.city || ''),
       pagePath: String(d.pagePath || ''),
       buttonName: String(d.buttonName || ''),
       trackTitle: String(d.trackTitle || ''),

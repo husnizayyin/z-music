@@ -64,6 +64,21 @@ export default buildConfig({
     importMap: {
       baseDir: path.resolve(dirname),
     },
+    components: {
+      beforeNavLinks: ['./components/analytics/AnalyticsNavLink#AnalyticsNavLink'],
+      beforeDashboard: [
+        './components/analytics/AnalyticsDashboardBanner#AnalyticsDashboardBanner',
+      ],
+      views: {
+        analytics: {
+          Component: './components/analytics/AnalyticsView#AnalyticsView',
+          path: '/analytics',
+          meta: {
+            title: 'Telemetry Analytics',
+          },
+        },
+      },
+    },
   },
   cors: allowedOrigins,
   csrf: allowedOrigins,
