@@ -380,6 +380,7 @@ export async function computeRealtimeInsights(
     range,
     generatedAt: new Date(now).toISOString(),
     ga4: {
+      gtmContainerId: process.env.GTM_CONTAINER_ID || 'GTM-W3VGG9N6',
       propertyId: process.env.GA4_PROPERTY_ID || '570901958',
       measurementId: process.env.GA4_MEASUREMENT_ID || 'G-CPR2X317Y7',
       measurementProtocolConfigured: Boolean(

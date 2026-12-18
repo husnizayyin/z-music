@@ -20,8 +20,12 @@ declare global {
 const STORAGE_CID_KEY = 'zmusic_ga_cid_v1';
 const SESSION_START_KEY = 'zmusic_ga_session_started_v1';
 
+export const GTM_CONTAINER_ID = (
+  import.meta.env.VITE_GTM_ID ?? 'GTM-W3VGG9N6'
+).trim();
+
 export const GA4_MEASUREMENT_ID = (
-  import.meta.env.VITE_GA4_MEASUREMENT_ID || ''
+  import.meta.env.VITE_GA4_MEASUREMENT_ID || 'G-CPR2X317Y7'
 ).trim();
 
 let initialized = false;
@@ -78,10 +82,28 @@ export function getGaClientId(): string {
 }
 
 export function initAnalytics(): void {
-  if (!isBrowser() || initialized || !GA4_MEASUREMENT_ID) return;
+  if (!isBrowser() || initialized) return;
+  if (!GTM_CONTAINER_ID && !GA4_MEASUREMENT_ID) return;
   initialized = true;
 
   window.dataLayer = window.dataLayer || [];
+
+  // Prefer GTM when configured so GA4 is managed by the container without double-counting.
+  if (GTM_CONTAINER_ID) {
+    window.dataLayer.push({
+      'gtm.start': Date.now(),
+      event: 'gtm.js',
+    });
+
+    if (!document.querySelector('script[src*="googletagmanager.com/gtm.js"]')) {
+      const script = document.createElement('script');
+      script.async = true;
+      script.src = `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(GTM_CONTAINER_ID)}`;
+      document.head.appendChild(script);
+    }
+    return;
+  }
+
   window.gtag = function gtag(...args: unknown[]) {
     window.dataLayer?.push(args);
   };
@@ -93,7 +115,7 @@ export function initAnalytics(): void {
     transport_type: 'beacon',
   });
 
-  if (!document.querySelector(`script[src*="googletagmanager.com/gtag/js"]`)) {
+  if (!document.querySelector('script[src*="googletagmanager.com/gtag/js"]')) {
     const script = document.createElement('script');
     script.async = true;
     script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA4_MEASUREMENT_ID)}`;
@@ -102,9 +124,18 @@ export function initAnalytics(): void {
 }
 
 export function setAnalyticsUser(userId: string | number | null | undefined): void {
-  if (!isBrowser() || !GA4_MEASUREMENT_ID) return;
+  if (!isBrowser()) return;
+  if (!GTM_CONTAINER_ID && !GA4_MEASUREMENT_ID) return;
   initAnalytics();
   currentUserId = userId ? String(userId) : null;
+
+  if (GTM_CONTAINER_ID) {
+    window.dataLayer?.push({
+      user_id: currentUserId || undefined,
+    });
+    return;
+  }
+
   window.gtag?.('config', GA4_MEASUREMENT_ID, {
     user_id: currentUserId || undefined,
     send_page_view: false,
@@ -116,12 +147,23 @@ export function trackEvent(
   params: GaParams = {},
   options?: { beacon?: boolean }
 ): void {
-  if (!isBrowser() || !GA4_MEASUREMENT_ID) return;
+  if (!isBrowser()) return;
+  if (!GTM_CONTAINER_ID && !GA4_MEASUREMENT_ID) return;
   initAnalytics();
   const payload = cleanParams({
     ...params,
+    user_id: currentUserId || undefined,
     transport_type: options?.beacon ? 'beacon' : undefined,
   });
+
+  if (GTM_CONTAINER_ID) {
+    window.dataLayer?.push({
+      event: eventName,
+      ...payload,
+    });
+    return;
+  }
+
   window.gtag?.('event', eventName, payload);
 }
 
