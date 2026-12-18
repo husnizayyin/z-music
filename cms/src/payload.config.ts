@@ -48,6 +48,11 @@ const databaseUri =
   process.env.POSTGRES_URL ||
   '';
 
+const payloadSecret = (process.env.PAYLOAD_SECRET || '').trim();
+if (!payloadSecret && process.env.NODE_ENV === 'production') {
+  throw new Error('PAYLOAD_SECRET environment variable must be set in production.');
+}
+
 export default buildConfig({
   serverURL: serverUrl,
   admin: {
@@ -64,7 +69,7 @@ export default buildConfig({
   collections: [Users, Roles, Modules, Playlists, Queues, Follows, Activities],
   endpoints: zmusicEndpoints,
   editor: lexicalEditor({}),
-  secret: process.env.PAYLOAD_SECRET || 'zmusic-dev-secret-change-me-in-production',
+  secret: payloadSecret || 'zmusic-dev-only-secret-do-not-use-in-prod',
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },

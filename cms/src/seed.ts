@@ -200,12 +200,17 @@ async function seed() {
     }
   }
 
-  // Sole Super Admin account
-  const adminEmail = (process.env.ADMIN_EMAIL || 'husni@gmail.com').toLowerCase();
-  const adminUsername = (process.env.ADMIN_USERNAME || 'husnizayn').toLowerCase();
-  const adminFullName = process.env.ADMIN_FULL_NAME || 'Husni Zayn';
+  // Sole Super Admin account (loaded from environment variables — never hardcode real credentials)
+  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@zmusic.app').toLowerCase();
+  const adminUsername = (process.env.ADMIN_USERNAME || 'admin').toLowerCase();
+  const adminFullName = process.env.ADMIN_FULL_NAME || 'Z Music Admin';
   const adminPhone = process.env.ADMIN_PHONE || '+628110000001';
-  const adminPassword = process.env.ADMIN_PASSWORD || 'Husni2206#';
+  const adminPassword = (process.env.ADMIN_PASSWORD || '').trim();
+  if (!adminPassword) {
+    throw new Error(
+      '[Z Music Seed] ADMIN_PASSWORD environment variable is required. Set it in cms/.env before running seed.'
+    );
+  }
 
   const existingAdmin = await payload.find({
     collection: 'users',

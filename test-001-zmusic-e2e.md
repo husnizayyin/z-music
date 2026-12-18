@@ -5,7 +5,7 @@
 **Payload CMS Admin URL**: `http://localhost:3001/admin`  
 **Language**: English  
 **Seeded Accounts**:
-- Sole Super Admin: `husnizayn` / `husni@gmail.com` / `Husni2206#`
+- Sole Super Admin: `<ADMIN_USERNAME>` / `<ADMIN_EMAIL>` / `<ADMIN_PASSWORD from cms/.env>`
 - Sample Customer 1: `nadia` / `nadia@zmusic.app` / `Customer#2026`
 - Sample Customer 2 (Curator): `raka` / `raka@zmusic.app` / `Customer#2026`
 
@@ -86,7 +86,7 @@
 
 ## Phase 6: Sole Super Admin & Dynamic Role/Module RBAC
 
-1. Sign out of `@nadia` and sign in as the sole Super Admin (`husnizayn` / `Husni2206#`).
+1. Sign out of `@nadia` and sign in as the sole Super Admin (`<ADMIN_USERNAME>` / `<ADMIN_PASSWORD from cms/.env>`).
 2. Verify the **Admin** link appears in the top navigation and click it.
 3. Verify the **Role & Module Access Control** console loads with 3 tabs: `Roles`, `Custom Modules`, and `Assign Roles`.
 4. **Custom Module**: Switch to `Custom Modules`, register a new custom module (`slug: live_radio`, `label: Live Radio Studio`, `category: custom`), and verify it appears in the list.

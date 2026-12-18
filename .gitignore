@@ -1,9 +1,32 @@
 node_modules
 dist
+.vercel
+
+# Environment files (ignore all .env variants except templates)
 .env
-.env.local
+.env.*
+!.env.example
+!.env.*.example
 cms/.env
-cms/.env.local
+cms/.env.*
+!cms/.env.example
+!cms/.env.*.example
+mobile/.env
+mobile/.env.*
+!mobile/.env.example
+!mobile/.env.*.example
+
+# Keys, certificates, and service account credentials
+*.pem
+*.key
+*.p12
+*.p8
+*.jks
+*.keystore
+*service-account*.json
+google-services.json
+GoogleService-Info.plist
+
 cms/.next
 cms/node_modules
 mobile/node_modules

@@ -21,7 +21,7 @@ const STORAGE_CID_KEY = 'zmusic_ga_cid_v1';
 const SESSION_START_KEY = 'zmusic_ga_session_started_v1';
 
 export const GA4_MEASUREMENT_ID = (
-  import.meta.env.VITE_GA4_MEASUREMENT_ID || 'G-CPR2X317Y7'
+  import.meta.env.VITE_GA4_MEASUREMENT_ID || ''
 ).trim();
 
 let initialized = false;
