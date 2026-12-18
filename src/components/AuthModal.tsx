@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Disc3, Loader2, Lock, X } from 'lucide-react';
 import { cmsApi } from '../lib/cmsApi';
+import { trackLogin, trackSignUp } from '../lib/analytics';
 import type { AuthUser } from '../types/auth';
 import type { TranslationDict } from '../i18n/translations';
 
@@ -63,6 +64,7 @@ export function AuthModal({
         identifier: identifier.trim(),
         password: loginPassword,
       });
+      trackLogin(res.user.id);
       onSuccess(res.user);
       onClose();
     } catch (err) {
@@ -89,6 +91,7 @@ export function AuthModal({
         password,
         confirmPassword,
       });
+      trackSignUp(res.user.id);
       onSuccess(res.user);
       onClose();
     } catch (err) {

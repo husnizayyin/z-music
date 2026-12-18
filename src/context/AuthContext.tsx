@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { cmsApi } from '../lib/cmsApi';
+import { setAnalyticsUser } from '../lib/analytics';
 import type { AuthUser } from '../types/auth';
 
 interface AuthContextValue {
@@ -30,6 +31,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void refreshUser();
   }, [refreshUser]);
+
+  useEffect(() => {
+    setAnalyticsUser(user?.id ?? null);
+  }, [user?.id]);
 
   const logout = useCallback(async () => {
     try {

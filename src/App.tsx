@@ -41,6 +41,17 @@ import { CommunityView } from './components/CommunityView';
 import { AdminRbacView } from './components/AdminRbacView';
 import { useAuth } from './context/AuthContext';
 import { cmsApi } from './lib/cmsApi';
+import {
+  initButtonClickTracking,
+  startVisitDurationTracker,
+  trackFavoriteSong,
+  trackPageView,
+  trackPlaylistCreated,
+  trackSongListenDuration,
+  trackSongPlay,
+  trackVisitorSessionOnce,
+  type Ga4TrackInfo,
+} from './lib/analytics';
 import { hasModuleAccess } from './types/auth';
 import { formatTime } from './data/lyrics';
 import {
@@ -322,14 +333,154 @@ export default function App() {
 
   // Ref for auto-playing next track in queue or Auto Next when current track ends
   const playNextInQueueRef = useRef<() => void>(() => {});
+  const flushListenDurationRef = useRef<
+    (reason: 'milestone' | 'pause' | 'switch' | 'ended' | 'pagehide', beacon?: boolean) => void
+  >(() => {});
 
   const player = useMusicPlayer(activeTrack, {
-    onTrackEnded: () => playNextInQueueRef.current(),
+    onTrackEnded: () => {
+      flushListenDurationRef.current('ended', false);
+      playNextInQueueRef.current();
+    },
     errorMessages: {
       restricted: t.hero.playbackRestricted,
       failed: t.hero.playbackFailed,
     },
   });
+
+  // GA4: global button counting, visit duration, session start, and SPA page views
+  const activeViewRef = useRef(activeView);
+  activeViewRef.current = activeView;
+  const countryRef = useRef(country);
+  countryRef.current = country;
+
+  useEffect(() => {
+    const stopButtons = initButtonClickTracking();
+    const stopVisit = startVisitDurationTracker(() => ({
+      activeView: activeViewRef.current,
+      appCountry: countryRef.current,
+    }));
+    return () => {
+      stopButtons();
+      stopVisit();
+    };
+  }, []);
+
+  useEffect(() => {
+    trackVisitorSessionOnce({
+      appCountry: country,
+      language: lang,
+      isAuthenticated: Boolean(user),
+    });
+    // Only record initial session entry once; subsequent auth/country updates flow on events.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const pagePath =
+      activeView === 'profile'
+        ? profileUsername
+          ? `/u/${encodeURIComponent(profileUsername)}`
+          : '/profile'
+        : activeView === 'community'
+          ? '/community'
+          : activeView === 'admin'
+            ? '/rbac'
+            : '/';
+    trackPageView({
+      pagePath,
+      activeView,
+      appCountry: country,
+      language: lang,
+    });
+  }, [activeView, profileUsername, country, lang]);
+
+  // GA4: track active song listening duration per track
+  const listenTrackRef = useRef<Ga4TrackInfo | null>(null);
+  const listenStartedAtRef = useRef<number | null>(null);
+  const listenPendingSecRef = useRef(0);
+  const listenTotalSecRef = useRef(0);
+
+  const flushListenDuration = useCallback(
+    (reason: 'milestone' | 'pause' | 'switch' | 'ended' | 'pagehide', beacon = false) => {
+      const current = listenTrackRef.current;
+      if (listenStartedAtRef.current !== null) {
+        const delta = (Date.now() - listenStartedAtRef.current) / 1000;
+        if (delta > 0) {
+          listenPendingSecRef.current += delta;
+          listenTotalSecRef.current += delta;
+        }
+        listenStartedAtRef.current = reason === 'milestone' ? Date.now() : null;
+      }
+      if (!current || listenPendingSecRef.current < 1) return;
+      const toSend = listenPendingSecRef.current;
+      listenPendingSecRef.current = 0;
+      trackSongListenDuration(
+        {
+          track: current,
+          listenSeconds: toSend,
+          totalTrackListenSeconds: listenTotalSecRef.current,
+          reason,
+        },
+        { beacon }
+      );
+    },
+    []
+  );
+  flushListenDurationRef.current = flushListenDuration;
+
+  useEffect(() => {
+    const prevTrack = listenTrackRef.current;
+    const nextInfo: Ga4TrackInfo | null = activeTrack
+      ? {
+          trackId: activeTrack.id,
+          videoId: activeTrack.videoId,
+          title: activeTrack.title,
+          artist: activeTrack.artist,
+          album: activeTrack.album,
+          source: activeTrack.source,
+          durationSec: player.duration || activeTrack.duration,
+        }
+      : null;
+
+    if (prevTrack && prevTrack.trackId !== nextInfo?.trackId) {
+      flushListenDuration('switch', false);
+      listenTotalSecRef.current = 0;
+      listenPendingSecRef.current = 0;
+    }
+    listenTrackRef.current = nextInfo;
+  }, [activeTrack, player.duration, flushListenDuration]);
+
+  useEffect(() => {
+    if (player.isPlaying && listenTrackRef.current) {
+      if (listenStartedAtRef.current === null) {
+        listenStartedAtRef.current = Date.now();
+      }
+      const id = window.setInterval(() => {
+        flushListenDuration('milestone', false);
+      }, 30_000);
+      return () => window.clearInterval(id);
+    }
+    if (!player.isPlaying && listenStartedAtRef.current !== null) {
+      flushListenDuration('pause', false);
+    }
+    return undefined;
+  }, [player.isPlaying, flushListenDuration]);
+
+  useEffect(() => {
+    const onUnload = () => flushListenDuration('pagehide', true);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushListenDuration('pagehide', true);
+      }
+    };
+    window.addEventListener('pagehide', onUnload);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', onUnload);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [flushListenDuration]);
 
   const recordHistory = useCallback((item: PlaylistItem) => {
     const stamped: PlaylistItem = { ...item, playedAt: Date.now() };
@@ -398,6 +549,18 @@ export default function App() {
         setActiveTrack(nextTrack);
         setPreviewStep(0);
         recordHistory(item);
+        trackSongPlay({
+          track: {
+            trackId: nextTrack.id,
+            videoId: nextTrack.videoId,
+            title: nextTrack.title,
+            artist: nextTrack.artist,
+            album: nextTrack.album,
+            source: nextTrack.source,
+            durationSec: nextTrack.duration,
+          },
+          appCountry: countryRef.current,
+        });
         setRecentTracks((prev) =>
           [nextTrack, ...prev.filter((tItem) => tItem.id !== nextTrack.id)].slice(0, 8)
         );
@@ -551,6 +714,25 @@ export default function App() {
         });
         setPlaylists([created.playlist]);
         setActivePlaylistId(created.playlist.id);
+        trackPlaylistCreated({
+          playlistId: created.playlist.id,
+          playlistName: created.playlist.name,
+          visibility: created.playlist.visibility,
+          initialTrackCount: 1,
+        });
+        trackFavoriteSong('add', {
+          track: {
+            trackId: plItem.id,
+            videoId: plItem.videoId,
+            title: plItem.title,
+            artist: plItem.artist,
+            album: plItem.album,
+            source: plItem.source,
+            durationSec: plItem.durationSec,
+          },
+          playlistId: created.playlist.id,
+          playlistName: created.playlist.name,
+        });
         return;
       }
       if (target.items.some((existing) => existing.id === plItem.id)) return;
@@ -559,6 +741,19 @@ export default function App() {
       setPlaylists((prev) =>
         prev.map((pl) => (pl.id === target.id ? updated.playlist : pl))
       );
+      trackFavoriteSong('add', {
+        track: {
+          trackId: plItem.id,
+          videoId: plItem.videoId,
+          title: plItem.title,
+          artist: plItem.artist,
+          album: plItem.album,
+          source: plItem.source,
+          durationSec: plItem.durationSec,
+        },
+        playlistId: target.id,
+        playlistName: target.name,
+      });
     } catch {
       // ignore transient errors
     }
@@ -600,6 +795,12 @@ export default function App() {
       const res = await cmsApi.createPlaylist({ name, visibility });
       setPlaylists((prev) => [res.playlist, ...prev]);
       setActivePlaylistId(res.playlist.id);
+      trackPlaylistCreated({
+        playlistId: res.playlist.id,
+        playlistName: res.playlist.name,
+        visibility: res.playlist.visibility,
+        initialTrackCount: res.playlist.items.length,
+      });
     } catch {
       // ignore
     }
@@ -645,12 +846,28 @@ export default function App() {
     if (!user) return;
     const target = playlists.find((p) => p.id === plId);
     if (!target) return;
+    const removedItem = target.items.find((i) => i.id === itemId);
     const nextItems = target.items.filter((i) => i.id !== itemId);
     try {
       const res = await cmsApi.updatePlaylist(plId, { items: nextItems });
       setPlaylists((prev) =>
         prev.map((pl) => (pl.id === plId ? res.playlist : pl))
       );
+      if (removedItem) {
+        trackFavoriteSong('remove', {
+          track: {
+            trackId: removedItem.id,
+            videoId: removedItem.videoId,
+            title: removedItem.title,
+            artist: removedItem.artist,
+            album: removedItem.album,
+            source: removedItem.source,
+            durationSec: removedItem.durationSec,
+          },
+          playlistId: target.id,
+          playlistName: target.name,
+        });
+      }
     } catch {
       // ignore
     }

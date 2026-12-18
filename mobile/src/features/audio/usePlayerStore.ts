@@ -6,9 +6,11 @@ import {
   LOCAL_FEATURED_TRACK,
   STARTER_TRACKS,
 } from '@/features/lyrics/localLyrics';
+import { Platform } from 'react-native';
+import { fetchUpNextTracks } from '@/features/discovery/ytmService';
 import { fetchLyricsForTrack } from '@/features/lyrics/lyricsService';
-import { resolvePlayableAudioUri } from '@/features/discovery/ytmService';
 import { hasNativeAudio, nativeAudio } from './nativeAudioBridge';
+import { youtubeIframeBridge } from './youtubeIframeBridge';
 
 const PLAYLISTS_KEY = 'zmusic_playlists_v1';
 const HISTORY_KEY = 'zmusic_history_v1';
@@ -28,6 +30,7 @@ const DEFAULT_PLAYLISTS: Playlist[] = [
 
 interface PlayerState {
   activeTrack: ActiveTrack | null;
+  activeEngine: 'local' | 'youtube';
   isPlaying: boolean;
   isLoading: boolean;
   loadingTrackId: string | null;
@@ -96,6 +99,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     lyricsSource: 'local-vtt',
     closingQuote: 'Maka kudoakan kisah kita satu, di dunia yang nanti.',
   },
+  activeEngine: 'local',
   isPlaying: false,
   isLoading: false,
   loadingTrackId: null,
@@ -133,6 +137,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   initNativeListeners: () => {
     const unsubs = [
       nativeAudio.onProgress((state) => {
+        if (get().activeEngine !== 'local') return;
         set((prev) => ({
           isPlaying: state.isPlaying,
           isLoading: state.isBuffering && prev.isLoading,
@@ -141,6 +146,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         }));
       }),
       nativeAudio.onTrackEnded(() => {
+        if (get().activeEngine !== 'local') return;
         const s = get();
         if (s.repeatOne && s.activeTrack) {
           void s.seekTo(0);
@@ -156,7 +162,38 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         void get().playPrevious();
       }),
       nativeAudio.onError((payload) => {
+        if (get().activeEngine !== 'local') return;
         set({ error: payload.message, isLoading: false, loadingTrackId: null, isPlaying: false });
+      }),
+      youtubeIframeBridge.onProgress((state) => {
+        if (get().activeEngine !== 'youtube') return;
+        set((prev) => ({
+          isPlaying: state.isPlaying,
+          isLoading: state.isBuffering && !state.isPlaying && prev.isLoading,
+          loadingTrackId: state.isPlaying ? null : prev.loadingTrackId,
+          positionSec: state.positionSec,
+          durationSec: state.durationSec > 0 ? state.durationSec : prev.durationSec,
+        }));
+      }),
+      youtubeIframeBridge.onTrackEnded(() => {
+        if (get().activeEngine !== 'youtube') return;
+        const s = get();
+        if (s.repeatOne && s.activeTrack) {
+          youtubeIframeBridge.seekTo(0);
+          youtubeIframeBridge.play();
+          set({ positionSec: 0, isPlaying: true });
+        } else {
+          void s.playNext();
+        }
+      }),
+      youtubeIframeBridge.onError((payload) => {
+        if (get().activeEngine !== 'youtube') return;
+        set({
+          error: payload.message,
+          isLoading: false,
+          loadingTrackId: null,
+          isPlaying: false,
+        });
       }),
     ];
     return () => {
@@ -173,12 +210,26 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   playTrack: async (track) => {
     stopFallbackTimer();
+    const useYouTubeIframe = track.source === 'youtube' && Boolean(track.videoId);
+
     set({
+      activeEngine: useYouTubeIframe ? 'youtube' : 'local',
       isLoading: true,
       loadingTrackId: track.id,
       error: null,
       positionSec: 0,
       lyricsOffsetSec: 0,
+      durationSec: track.durationSec > 0 ? track.durationSec : 210,
+      activeTrack: {
+        ...track,
+        lyrics: track.id === LOCAL_FEATURED_TRACK.id ? DUNIA_YANG_NANTI_LYRICS : [],
+        lyricsSynced: track.id === LOCAL_FEATURED_TRACK.id,
+        lyricsSource: track.id === LOCAL_FEATURED_TRACK.id ? 'local-vtt' : 'none',
+        closingQuote:
+          track.id === LOCAL_FEATURED_TRACK.id
+            ? 'Maka kudoakan kisah kita satu, di dunia yang nanti.'
+            : 'musik terasa lebih dekat saat setiap katanya terbaca.',
+      },
     });
 
     // Update history immediately
@@ -187,39 +238,68 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ history: nextHistory });
     persistHistory(nextHistory);
 
-    // Fetch lyrics & resolve audio stream in parallel
-    const [lyricsRes, resolvedUri] = await Promise.all([
-      fetchLyricsForTrack(track),
-      resolvePlayableAudioUri(track),
-    ]);
-
-    const activeTrack: ActiveTrack = {
-      ...track,
-      lyrics: lyricsRes.lyrics,
-      lyricsSynced: lyricsRes.synced,
-      lyricsSource: lyricsRes.source,
-      closingQuote:
-        track.id === LOCAL_FEATURED_TRACK.id
-          ? 'Maka kudoakan kisah kita satu, di dunia yang nanti.'
-          : lyricsRes.lyrics.find((l) => l.highlight)?.text ??
-            'musik terasa lebih dekat saat setiap katanya terbaca.',
-    };
-
-    set({
-      activeTrack,
-      durationSec: track.durationSec > 0 ? track.durationSec : 210,
+    // Fetch lyrics in parallel without blocking playback start
+    void fetchLyricsForTrack(track).then((lyricsRes) => {
+      if (get().activeTrack?.id !== track.id) return;
+      set((prev) => {
+        if (!prev.activeTrack) return prev;
+        return {
+          activeTrack: {
+            ...prev.activeTrack,
+            lyrics: lyricsRes.lyrics,
+            lyricsSynced: lyricsRes.synced,
+            lyricsSource: lyricsRes.source,
+            closingQuote:
+              track.id === LOCAL_FEATURED_TRACK.id
+                ? 'Maka kudoakan kisah kita satu, di dunia yang nanti.'
+                : lyricsRes.lyrics.find((l) => l.highlight)?.text ??
+                  'musik terasa lebih dekat saat setiap katanya terbaca.',
+          },
+        };
+      });
     });
 
-    const playableUri =
-      resolvedUri ??
-      (track.source === 'local' ? LOCAL_FEATURED_TRACK.audioUri : null);
+    // YouTube tracks: play via official YouTube IFrame Player API (same as web)
+    if (useYouTubeIframe && track.videoId) {
+      // Populate smart YouTube Music Up Next radio in background
+      void fetchUpNextTracks(track.videoId).then((related) => {
+        if (related.length > 0 && get().activeTrack?.id === track.id) {
+          set({ fallbackPool: related });
+        }
+      });
+
+      if (hasNativeAudio) {
+        void nativeAudio.stop();
+      }
+      if (Platform.OS !== 'web') {
+        youtubeIframeBridge.loadAndPlay(track.videoId);
+        return;
+      }
+      // Web preview fallback ticker
+      set({ isLoading: false, loadingTrackId: null, isPlaying: true });
+      fallbackTimer = setInterval(() => {
+        const s = get();
+        if (!s.isPlaying) return;
+        const nextPos = s.positionSec + 0.25;
+        if (nextPos >= s.durationSec) {
+          void s.playNext();
+        } else {
+          set({ positionSec: nextPos });
+        }
+      }, 250);
+      return;
+    }
+
+    // Local tracks: stop YouTube IFrame and play via native ExoPlayer
+    youtubeIframeBridge.stop();
+    const playableUri = track.audioUri ?? LOCAL_FEATURED_TRACK.audioUri ?? null;
 
     if (!playableUri) {
       set({
         isLoading: false,
         loadingTrackId: null,
         isPlaying: false,
-        error: 'Audio stream sedang dibatasi untuk versi ini. Coba versi lain atau putar Dunia Yang Nanti.',
+        error: 'Sumber audio lokal tidak ditemukan.',
       });
       return;
     }
@@ -246,7 +326,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         });
       }
     } else {
-      // Non-native fallback ticker (for web/dev preview)
       set({ isLoading: false, loadingTrackId: null, isPlaying: true });
       fallbackTimer = setInterval(() => {
         const s = get();
@@ -284,6 +363,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       return;
     }
 
+    if (s.activeEngine === 'youtube') {
+      if (s.isPlaying) {
+        set({ isPlaying: false });
+        youtubeIframeBridge.pause();
+      } else {
+        set({ isPlaying: true });
+        youtubeIframeBridge.play();
+      }
+      return;
+    }
+
     if (s.isPlaying) {
       set({ isPlaying: false });
       await nativeAudio.pause();
@@ -296,13 +386,19 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   seekTo: async (seconds) => {
     const clamped = Math.max(0, Math.min(seconds, get().durationSec || 210));
     set({ positionSec: clamped });
-    await nativeAudio.seekTo(clamped);
+    if (get().activeEngine === 'youtube') {
+      youtubeIframeBridge.seekTo(clamped);
+    } else {
+      await nativeAudio.seekTo(clamped);
+    }
   },
 
   toggleRepeatOne: async () => {
     const next = !get().repeatOne;
     set({ repeatOne: next });
-    await nativeAudio.setRepeatOne(next);
+    if (get().activeEngine === 'local') {
+      await nativeAudio.setRepeatOne(next);
+    }
   },
 
   adjustLyricsOffset: (delta) => {

@@ -9,6 +9,7 @@ import type {
   UserRole,
 } from '../types/auth';
 import type { Playlist, PlaylistItem, PlaylistVisibility } from '../types/music';
+import { getGaClientId } from './analytics';
 
 const API_BASE = '/api';
 
@@ -17,6 +18,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
+      'x-ga-client-id': getGaClientId(),
       ...(init?.headers || {}),
     },
     ...init,

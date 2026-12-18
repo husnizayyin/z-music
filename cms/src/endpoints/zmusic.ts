@@ -7,6 +7,10 @@ import {
   resolveUserRole,
   type PopulatedRole,
 } from '../lib/rbac';
+import {
+  ALLOWED_CLIENT_TELEMETRY_EVENTS,
+  sendGa4ServerEvent,
+} from '../lib/ga4';
 
 function json(data: unknown, status = 200, headers?: Record<string, string>): Response {
   return new Response(JSON.stringify(data), {
@@ -206,6 +210,15 @@ export const zmusicEndpoints: Endpoint[] = [
         );
         const stats = await getUserStats(req, loginResult.user.id);
 
+        void sendGa4ServerEvent(req, {
+          name: 'sign_up',
+          userId: loginResult.user.id,
+          params: {
+            method: 'email_password',
+            value: 1,
+          },
+        });
+
         return json(
           {
             user: {
@@ -271,6 +284,15 @@ export const zmusicEndpoints: Endpoint[] = [
           loginResult.user as unknown as Record<string, unknown>
         );
         const stats = await getUserStats(req, loginResult.user.id);
+
+        void sendGa4ServerEvent(req, {
+          name: 'sign_up',
+          userId: loginResult.user.id,
+          params: {
+            method: 'email_password',
+            value: 1,
+          },
+        });
 
         return json(
           {
@@ -842,6 +864,36 @@ export const zmusicEndpoints: Endpoint[] = [
         },
       });
 
+      void sendGa4ServerEvent(req, {
+        name: 'playlist_created',
+        userId: req.user.id,
+        params: {
+          playlist_id: String(created.id),
+          playlist_name: created.title,
+          visibility: created.visibility || 'public',
+          initial_track_count: tracks.length,
+          value: 1,
+        },
+      });
+
+      if (tracks.length > 0) {
+        const firstTrack = tracks[0] as Record<string, unknown>;
+        void sendGa4ServerEvent(req, {
+          name: 'favorite_song_add',
+          userId: req.user.id,
+          params: {
+            track_id: String(firstTrack.id || ''),
+            video_id: String(firstTrack.videoId || ''),
+            track_title: String(firstTrack.title || ''),
+            track_artist: String(firstTrack.artist || ''),
+            playlist_id: String(created.id),
+            playlist_name: created.title,
+            is_favorites_playlist: String(created.title || '').toLowerCase().includes('favorite'),
+            value: 1,
+          },
+        });
+      }
+
       return json(
         {
           playlist: {
@@ -903,6 +955,32 @@ export const zmusicEndpoints: Endpoint[] = [
         req,
         data: updateData,
       });
+
+      if (Array.isArray(body.items)) {
+        const prevTracks = Array.isArray(existing.tracks)
+          ? (existing.tracks as Record<string, unknown>[])
+          : [];
+        const prevIds = new Set(prevTracks.map((t) => String(t.id || '')));
+        const addedTracks = (body.items as Record<string, unknown>[]).filter(
+          (t) => t && !prevIds.has(String(t.id || ''))
+        );
+        for (const track of addedTracks.slice(0, 5)) {
+          void sendGa4ServerEvent(req, {
+            name: 'favorite_song_add',
+            userId: req.user.id,
+            params: {
+              track_id: String(track.id || ''),
+              video_id: String(track.videoId || ''),
+              track_title: String(track.title || ''),
+              track_artist: String(track.artist || ''),
+              playlist_id: String(updated.id),
+              playlist_name: updated.title,
+              is_favorites_playlist: String(updated.title || '').toLowerCase().includes('favorite'),
+              value: 1,
+            },
+          });
+        }
+      }
 
       return json({
         playlist: {
@@ -1278,6 +1356,38 @@ export const zmusicEndpoints: Endpoint[] = [
           400
         );
       }
+    },
+  },
+  // Web GA4 telemetry relay for unload beacons and server geo enrichment
+  {
+    path: '/zmusic/telemetry',
+    method: 'post',
+    handler: async (req) => {
+      const body = await readBody(req);
+      const name = String(body.name ?? '').trim();
+      if (!ALLOWED_CLIENT_TELEMETRY_EVENTS.has(name)) {
+        return json({ error: 'Unsupported telemetry event.' }, 400);
+      }
+      const clientId = typeof body.clientId === 'string' ? body.clientId : undefined;
+      const userId =
+        req.user?.id ??
+        (typeof body.userId === 'string' || typeof body.userId === 'number'
+          ? body.userId
+          : null);
+      const params =
+        body.params && typeof body.params === 'object' && !Array.isArray(body.params)
+          ? (body.params as Record<string, unknown>)
+          : {};
+
+      const forwarded = await sendGa4ServerEvent(req, {
+        name,
+        params,
+        userId,
+        clientId,
+        source: 'web_beacon',
+      });
+
+      return json({ ok: true, forwarded }, 202);
     },
   },
 ];

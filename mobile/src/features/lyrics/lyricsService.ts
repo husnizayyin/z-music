@@ -1,4 +1,5 @@
 import type { LyricLine, LyricsSource, Track, WeatherScene } from '@/shared/types/domain';
+import { fetchYtmLyrics } from '@/features/discovery/ytmService';
 import { DUNIA_YANG_NANTI_LYRICS } from './localLyrics';
 
 interface LrcLibItem {
@@ -158,6 +159,21 @@ export async function fetchLyricsForTrack(track: Track): Promise<{
     }
   } catch {
     // ignore
+  }
+
+  // Fallback to YouTube Music lyrics via youtubei.js
+  if (track.videoId) {
+    try {
+      const ytmPlain = await fetchYtmLyrics(track.videoId);
+      if (ytmPlain) {
+        const parsed = parsePlainLyrics(ytmPlain, track.durationSec || 200);
+        if (parsed.length > 0) {
+          return { lyrics: parsed, synced: false, source: 'lrclib-plain' };
+        }
+      }
+    } catch {
+      // ignore
+    }
   }
 
   return { lyrics: [], synced: false, source: 'none' };

@@ -1,13 +1,10 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Innertube } from 'youtubei.js/react-native';
 import type { CountryCode, CuratedMix, Language, Track, WeatherScene } from '@/shared/types/domain';
 import { LOCAL_FEATURED_TRACK, STARTER_TRACKS } from '@/features/lyrics/localLyrics';
 
-const YTM_HEADERS = {
-  'Content-Type': 'application/json',
-  'User-Agent':
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  Origin: 'https://music.youtube.com',
-  Referer: 'https://music.youtube.com/',
-};
+const CACHE_PREFIX = 'zmusic_ytm_v2_';
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 const COUNTRY_CHART_QUERIES: Record<CountryCode, string> = {
   ID: 'Top 50 Indonesia hits songs 2025 2026',
@@ -76,57 +73,88 @@ const MIX_DEFS: Array<{
   },
 ];
 
-function parseDurationText(text: string): number {
-  const parts = text.split(':').map((n) => parseInt(n, 10));
-  if (parts.some((n) => Number.isNaN(n))) return 0;
-  if (parts.length === 2) return parts[0] * 60 + parts[1];
-  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-  return 0;
+// Singleton Innertube clients keyed by "gl:hl"
+const clientPromises = new Map<string, Promise<Innertube>>();
+
+function getInnertube(country: CountryCode = 'ID', lang: Language = 'id'): Promise<Innertube> {
+  const gl = country === 'GLOBAL' ? 'US' : country;
+  const hl = lang === 'en' ? 'en' : 'id';
+  const key = `${gl}:${hl}`;
+
+  const existing = clientPromises.get(key);
+  if (existing) return existing;
+
+  const created = Innertube.create({
+    lang: hl,
+    location: gl,
+    retrieve_player: false,
+  }).catch((err) => {
+    clientPromises.delete(key);
+    throw err;
+  });
+
+  clientPromises.set(key, created);
+  return created;
 }
 
-interface YtmFlexRun {
-  text?: string;
-}
+// Lightweight memory + AsyncStorage TTL cache to reduce repeated InnerTube traffic
+const memCache = new Map<string, { expiresAt: number; data: unknown }>();
 
-interface YtmFlexColumn {
-  musicResponsiveListItemFlexColumnRenderer?: {
-    text?: { runs?: YtmFlexRun[] };
-  };
-}
-
-interface YtmListItemRenderer {
-  playlistItemData?: { videoId?: string };
-  overlay?: {
-    musicItemThumbnailOverlayRenderer?: {
-      content?: {
-        musicPlayButtonRenderer?: {
-          playNavigationEndpoint?: { watchEndpoint?: { videoId?: string } };
-        };
-      };
-    };
-  };
-  thumbnail?: {
-    musicThumbnailRenderer?: {
-      thumbnail?: { thumbnails?: Array<{ url?: string }> };
-    };
-  };
-  flexColumns?: YtmFlexColumn[];
-}
-
-function collectListItems(node: unknown, out: YtmListItemRenderer[] = []): YtmListItemRenderer[] {
-  if (!node || typeof node !== 'object') return out;
-  if (Array.isArray(node)) {
-    for (const item of node) collectListItems(item, out);
-    return out;
+async function readCache<T>(key: string): Promise<T | null> {
+  const now = Date.now();
+  const inMem = memCache.get(key);
+  if (inMem && inMem.expiresAt > now) {
+    return inMem.data as T;
   }
-  const obj = node as Record<string, unknown>;
-  if (obj.musicResponsiveListItemRenderer && typeof obj.musicResponsiveListItemRenderer === 'object') {
-    out.push(obj.musicResponsiveListItemRenderer as YtmListItemRenderer);
+
+  try {
+    const raw = await AsyncStorage.getItem(`${CACHE_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { expiresAt?: number; data?: T };
+    if (parsed.expiresAt && parsed.expiresAt > now && parsed.data !== undefined) {
+      memCache.set(key, { expiresAt: parsed.expiresAt, data: parsed.data });
+      return parsed.data;
+    }
+  } catch {
+    // ignore storage errors
   }
-  for (const val of Object.values(obj)) {
-    if (val && typeof val === 'object') collectListItems(val, out);
+  return null;
+}
+
+async function writeCache<T>(key: string, data: T): Promise<void> {
+  const entry = { expiresAt: Date.now() + CACHE_TTL_MS, data };
+  memCache.set(key, entry);
+  try {
+    await AsyncStorage.setItem(`${CACHE_PREFIX}${key}`, JSON.stringify(entry));
+  } catch {
+    // ignore storage errors
   }
-  return out;
+}
+
+function formatDuration(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+function upgradeThumbnail(url: string | undefined, videoId: string): string {
+  if (!url) return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  return url.replace(/w\d+-h\d+/, 'w544-h544');
+}
+
+interface SearchSongNode {
+  id?: string;
+  title?: string;
+  artists?: Array<{ name?: string }>;
+  author?: { name?: string };
+  album?: { name?: string };
+  duration?: { seconds?: number; text?: string };
+  thumbnail?: { contents?: Array<{ url?: string }> };
+}
+
+interface SearchShelfNode {
+  contents?: SearchSongNode[];
 }
 
 export async function searchYtmTracks(
@@ -138,83 +166,122 @@ export async function searchYtmTracks(
   const trimmed = query.trim();
   if (!trimmed) return [];
 
-  const gl = country === 'GLOBAL' ? 'US' : country;
-  const hl = lang === 'en' ? 'en' : 'id';
-
   try {
-    const res = await fetch('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', {
-      method: 'POST',
-      headers: YTM_HEADERS,
-      body: JSON.stringify({
-        context: {
-          client: {
-            clientName: 'WEB_REMIX',
-            clientVersion: '1.20241201.01.00',
-            hl,
-            gl,
-          },
-        },
-        query: trimmed,
-        params: 'EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D',
-      }),
-    });
+    const yt = await getInnertube(country, lang);
+    const search = await yt.music.search(trimmed, { type: 'song' });
+    const shelves = (search.contents ?? []) as unknown as SearchShelfNode[];
 
-    if (!res.ok) return [];
-    const data = (await res.json()) as unknown;
-    const renderers = collectListItems(data);
     const seen = new Set<string>();
     const results: Track[] = [];
 
-    for (const item of renderers) {
-      const videoId =
-        item.playlistItemData?.videoId ??
-        item.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer
-          ?.playNavigationEndpoint?.watchEndpoint?.videoId;
-      if (!videoId || seen.has(videoId)) continue;
-      seen.add(videoId);
+    for (const shelf of shelves) {
+      const items = shelf.contents ?? [];
+      for (const item of items) {
+        const videoId = item.id;
+        const title = item.title?.trim();
+        if (!videoId || !title || seen.has(videoId)) continue;
+        seen.add(videoId);
 
-      const cols = item.flexColumns ?? [];
-      const titleRuns = cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [];
-      const metaRuns = cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [];
+        const artistNames = (item.artists ?? [])
+          .map((a) => a.name?.trim())
+          .filter((n): n is string => Boolean(n));
+        const artist =
+          artistNames.length > 0
+            ? artistNames.join(', ')
+            : item.author?.name?.trim() || 'Unknown Artist';
+        const album = item.album?.name?.trim() ?? '';
 
-      const title = titleRuns.map((r) => r.text ?? '').join('').trim();
-      if (!title) continue;
+        const durationSec = item.duration?.seconds && item.duration.seconds > 0
+          ? item.duration.seconds
+          : 210;
+        const durationText = item.duration?.text || formatDuration(durationSec);
 
-      const metaTexts = metaRuns
-        .map((r) => (r.text ?? '').trim())
-        .filter((t) => t.length > 0 && t !== '•' && t !== '·');
+        const thumbs = item.thumbnail?.contents ?? [];
+        const rawThumb = thumbs[thumbs.length - 1]?.url;
 
-      let durationText = '3:30';
-      let durationSec = 210;
-      const nonDuration: string[] = [];
+        results.push({
+          id: `yt-${videoId}`,
+          source: 'youtube',
+          videoId,
+          title,
+          artist,
+          album,
+          durationSec,
+          durationText,
+          thumbnail: upgradeThumbnail(rawThumb, videoId),
+        });
 
-      for (const part of metaTexts) {
-        if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(part)) {
-          durationText = part;
-          durationSec = parseDurationText(part);
-        } else if (!/^(song|lagu|video|\d+[\d.,]*\s*(views|plays|x ditonton))$/i.test(part)) {
-          nonDuration.push(part);
-        }
+        if (results.length >= limit) return results;
       }
+    }
 
-      const artist = nonDuration[0] ?? 'Unknown Artist';
-      const album = nonDuration[1] ?? '';
-      const thumbs = item.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails ?? [];
-      const rawThumb = thumbs[thumbs.length - 1]?.url;
-      const thumbnail = rawThumb
-        ? rawThumb.replace(/w\d+-h\d+/, 'w544-h544')
-        : `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+interface UpNextNode {
+  video_id?: string;
+  title?: { toString: () => string } | string;
+  author?: string;
+  artists?: Array<{ name?: string }>;
+  album?: { name?: string };
+  duration?: { seconds?: number; text?: string };
+  thumbnail?: Array<{ url?: string }>;
+}
+
+export async function fetchUpNextTracks(
+  videoId: string,
+  country: CountryCode = 'ID',
+  lang: Language = 'id',
+  limit = 15
+): Promise<Track[]> {
+  if (!videoId) return [];
+
+  try {
+    const yt = await getInnertube(country, lang);
+    const upNext = await yt.music.getUpNext(videoId);
+    const nodes = (upNext?.contents ?? []) as unknown as UpNextNode[];
+
+    const seen = new Set<string>([videoId]);
+    const results: Track[] = [];
+
+    for (const node of nodes) {
+      const id = node.video_id;
+      const title =
+        typeof node.title === 'string'
+          ? node.title.trim()
+          : node.title?.toString().trim() ?? '';
+      if (!id || !title || seen.has(id)) continue;
+      seen.add(id);
+
+      const artistNames = (node.artists ?? [])
+        .map((a) => a.name?.trim())
+        .filter((n): n is string => Boolean(n));
+      const artist =
+        artistNames.length > 0
+          ? artistNames.join(', ')
+          : node.author?.trim() || 'Unknown Artist';
+      const album = node.album?.name?.trim() ?? '';
+
+      const durationSec =
+        node.duration?.seconds && node.duration.seconds > 0
+          ? node.duration.seconds
+          : 210;
+      const durationText = formatDuration(durationSec);
+      const rawThumb = node.thumbnail?.[node.thumbnail.length - 1]?.url;
 
       results.push({
-        id: `yt-${videoId}`,
+        id: `yt-${id}`,
         source: 'youtube',
-        videoId,
+        videoId: id,
         title,
         artist,
         album,
         durationSec,
         durationText,
-        thumbnail,
+        thumbnail: upgradeThumbnail(rawThumb, id),
       });
 
       if (results.length >= limit) break;
@@ -226,17 +293,40 @@ export async function searchYtmTracks(
   }
 }
 
+export async function fetchYtmLyrics(
+  videoId: string,
+  country: CountryCode = 'ID',
+  lang: Language = 'id'
+): Promise<string | null> {
+  if (!videoId) return null;
+  try {
+    const yt = await getInnertube(country, lang);
+    const lyrics = await yt.music.getLyrics(videoId);
+    const text = lyrics?.description?.toString().trim();
+    return text && text.length > 0 ? text : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchCountryCharts(
   country: CountryCode,
   lang: Language
 ): Promise<Track[]> {
+  const cacheKey = `charts_${country}_${lang}`;
+  const cached = await readCache<Track[]>(cacheKey);
+  if (cached && cached.length > 0) return cached;
+
   const query = COUNTRY_CHART_QUERIES[country] ?? COUNTRY_CHART_QUERIES.ID;
   const tracks = await searchYtmTracks(query, country, lang, 18);
   if (tracks.length === 0) {
     return STARTER_TRACKS;
   }
   const hasLocal = tracks.some((t) => t.videoId === LOCAL_FEATURED_TRACK.videoId);
-  return country === 'ID' && !hasLocal ? [LOCAL_FEATURED_TRACK, ...tracks] : tracks;
+  const final =
+    country === 'ID' && !hasLocal ? [LOCAL_FEATURED_TRACK, ...tracks] : tracks;
+  await writeCache(cacheKey, final);
+  return final;
 }
 
 export async function fetchDailyDiscover(
@@ -246,15 +336,32 @@ export async function fetchDailyDiscover(
 ): Promise<Track[]> {
   const pool = DAILY_DISCOVER_POOLS[country] ?? DAILY_DISCOVER_POOLS.ID;
   const query = pool[seed % pool.length];
+  const cacheKey = `discover_${country}_${lang}_${seed % pool.length}`;
+  const cached = await readCache<Track[]>(cacheKey);
+  if (cached && cached.length > 0) return cached;
+
   const tracks = await searchYtmTracks(query, country, lang, 14);
-  return tracks.length > 0 ? tracks : STARTER_TRACKS;
+  if (tracks.length > 0) {
+    await writeCache(cacheKey, tracks);
+    return tracks;
+  }
+  return STARTER_TRACKS;
 }
 
 export async function fetchCuratedMixes(lang: Language): Promise<CuratedMix[]> {
+  const cacheKey = `mixes_${lang}`;
+  const cached = await readCache<CuratedMix[]>(cacheKey);
+  if (cached && cached.length > 0) return cached;
+
   const settled = await Promise.all(
     MIX_DEFS.map(async (def) => {
       const q = lang === 'id' ? def.queryId : def.queryEn;
-      const tracks = await searchYtmTracks(q, lang === 'id' ? 'ID' : 'GLOBAL', lang, 10);
+      const tracks = await searchYtmTracks(
+        q,
+        lang === 'id' ? 'ID' : 'GLOBAL',
+        lang,
+        10
+      );
       return {
         id: def.id,
         key: def.key,
@@ -263,116 +370,12 @@ export async function fetchCuratedMixes(lang: Language): Promise<CuratedMix[]> {
       };
     })
   );
+
+  const hasLiveData = settled.some(
+    (m) => m.tracks.length > 0 && m.tracks[0]?.id !== STARTER_TRACKS[0]?.id
+  );
+  if (hasLiveData) {
+    await writeCache(cacheKey, settled);
+  }
   return settled;
-}
-
-interface InnerTubeFormat {
-  url?: string;
-  mimeType?: string;
-  bitrate?: number;
-}
-
-interface InnerTubePlayerResponse {
-  streamingData?: {
-    adaptiveFormats?: InnerTubeFormat[];
-    formats?: InnerTubeFormat[];
-  };
-}
-
-/**
- * Resolves a direct playable audio stream URL for AndroidX Media3 ExoPlayer.
- * Tries YouTube InnerTube Android Music / iOS clients first, then Piped API instances.
- */
-export async function resolvePlayableAudioUri(track: Track): Promise<string | null> {
-  if (track.source === 'local' && track.audioUri) {
-    return track.audioUri;
-  }
-  if (!track.videoId) return null;
-
-  const videoId = track.videoId;
-
-  // 1. InnerTube Android VR / iOS client (returns direct audio/mp4 or audio/webm URLs without signature cipher)
-  const clients = [
-    {
-      clientName: 'IOS',
-      clientVersion: '20.03.02',
-      deviceModel: 'iPhone16,2',
-      userAgent: 'com.google.ios.youtube/20.03.02 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X;)',
-    },
-    {
-      clientName: 'ANDROID_VR',
-      clientVersion: '1.60.19',
-      deviceModel: 'Quest 3',
-      userAgent: 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
-    },
-  ];
-
-  for (const client of clients) {
-    try {
-      const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': client.userAgent,
-        },
-        body: JSON.stringify({
-          videoId,
-          context: {
-            client: {
-              clientName: client.clientName,
-              clientVersion: client.clientVersion,
-              deviceModel: client.deviceModel,
-              hl: 'en',
-              gl: 'US',
-            },
-          },
-          contentCheckOk: true,
-          racyCheckOk: true,
-        }),
-      });
-      if (!res.ok) continue;
-      const data = (await res.json()) as InnerTubePlayerResponse;
-      const adaptive = data.streamingData?.adaptiveFormats ?? [];
-      const audioFormats = adaptive
-        .filter((f) => Boolean(f.url) && f.mimeType?.startsWith('audio/'))
-        .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
-
-      const preferred =
-        audioFormats.find((f) => f.mimeType?.includes('audio/mp4')) ?? audioFormats[0];
-      if (preferred?.url) {
-        return preferred.url;
-      }
-
-      const fallback = (data.streamingData?.formats ?? []).find((f) => Boolean(f.url));
-      if (fallback?.url) {
-        return fallback.url;
-      }
-    } catch {
-      // try next client
-    }
-  }
-
-  // 2. Fallback to Piped public instances
-  const pipedInstances = [
-    'https://pipedapi.kavin.rocks',
-    'https://api.piped.private.coffee',
-  ];
-  for (const base of pipedInstances) {
-    try {
-      const res = await fetch(`${base}/streams/${videoId}`);
-      if (!res.ok) continue;
-      const data = (await res.json()) as {
-        audioStreams?: Array<{ url?: string; mimeType?: string; bitrate?: number }>;
-      };
-      const streams = (data.audioStreams ?? [])
-        .filter((s) => Boolean(s.url))
-        .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
-      const best = streams.find((s) => s.mimeType?.includes('mp4')) ?? streams[0];
-      if (best?.url) return best.url;
-    } catch {
-      // try next instance
-    }
-  }
-
-  return null;
 }

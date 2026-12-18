@@ -22,6 +22,7 @@ import { useAuthStore } from '@/features/auth/useAuthStore';
 import { usePlayerStore } from '@/features/audio/usePlayerStore';
 import { getPalette } from '@/core/theme/tokens';
 import { SplashOverlay } from '@/features/splash/SplashOverlay';
+import { YouTubeIframeHost } from '@/features/audio/YouTubeIframeHost';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -97,6 +98,7 @@ export default function RootLayout() {
               />
             </Stack>
           )}
+          {appReady && <YouTubeIframeHost />}
           {showSplash && (
             <SplashOverlay
               ready={appReady}
