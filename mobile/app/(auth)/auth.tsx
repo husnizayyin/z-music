@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, AlertCircle } from 'lucide-react-native';
+import { AlertCircle, ArrowLeft, Disc3 } from 'lucide-react-native';
 import { useSettingsStore } from '@/core/stores/useSettingsStore';
 import { useAuthStore } from '@/features/auth/useAuthStore';
 import { FONTS, getPalette, RADII } from '@/core/theme/tokens';
@@ -57,7 +57,13 @@ export default function AuthScreen() {
       return;
     }
 
-    if (!username.trim() || !fullName.trim() || !email.trim() || !phone.trim() || !password) {
+    if (
+      !username.trim() ||
+      !fullName.trim() ||
+      !email.trim() ||
+      !phone.trim() ||
+      !password
+    ) {
       setError(t.errorRequired);
       return;
     }
@@ -92,39 +98,35 @@ export default function AuthScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 36 },
+          { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 36 },
         ]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
         <View style={styles.topBar}>
           <Pressable
             onPress={() => router.back()}
-            style={[
-              styles.backBtn,
-              { borderColor: palette.border, backgroundColor: palette.card },
-            ]}
+            hitSlop={12}
+            style={styles.backBtn}
           >
-            <ArrowLeft size={16} color={palette.fg} />
+            <ArrowLeft size={24} color={palette.fg} />
           </Pressable>
-          <View style={styles.brandRow}>
-            <View style={[styles.dot, { backgroundColor: palette.brand }]} />
-            <Text style={[styles.eyebrow, { color: palette.muted }]}>{t.eyebrow}</Text>
-          </View>
         </View>
 
-        <View style={styles.header}>
+        <View style={styles.heroHeader}>
+          <View style={[styles.logoBadge, { backgroundColor: palette.brand }]}>
+            <Disc3 size={28} color={palette.onBrand} strokeWidth={2.4} />
+          </View>
           <Text style={[styles.title, { color: palette.fg }]}>
             {mode === 'login' ? t.signInTitle : t.registerTitle}
           </Text>
-          <Text style={[styles.subtitle, { color: palette.muted }]}>{t.subtitle}</Text>
+          <Text style={[styles.subtitle, { color: palette.muted }]}>
+            {t.subtitle}
+          </Text>
         </View>
 
-        <View
-          style={[
-            styles.segmented,
-            { backgroundColor: palette.cardDeep, borderColor: palette.border },
-          ]}
-        >
+        {/* Clean Spotify Pill Switcher */}
+        <View style={styles.modeRow}>
           {(['login', 'register'] as const).map((tab) => {
             const active = mode === tab;
             return (
@@ -135,18 +137,18 @@ export default function AuthScreen() {
                   setError(null);
                 }}
                 style={[
-                  styles.segBtn,
-                  active && {
-                    backgroundColor: palette.card,
-                    borderColor: palette.border,
-                    borderWidth: 1,
+                  styles.modePill,
+                  {
+                    backgroundColor: active
+                      ? palette.fg
+                      : palette.surfaceElevated,
                   },
                 ]}
               >
                 <Text
                   style={[
-                    styles.segText,
-                    { color: active ? palette.fg : palette.muted },
+                    styles.modeText,
+                    { color: active ? palette.bg : palette.fg },
                   ]}
                 >
                   {tab === 'login' ? t.signInTab : t.registerTab}
@@ -156,21 +158,21 @@ export default function AuthScreen() {
           })}
         </View>
 
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: palette.card, borderColor: palette.border },
-          ]}
-        >
+        <View style={styles.form}>
           {error && (
             <View
               style={[
                 styles.errorBox,
-                { backgroundColor: palette.dangerSoft, borderColor: palette.dangerBorder },
+                {
+                  backgroundColor: palette.dangerSoft,
+                  borderColor: palette.dangerBorder,
+                },
               ]}
             >
-              <AlertCircle size={15} color={palette.danger} />
-              <Text style={[styles.errorText, { color: palette.danger }]}>{error}</Text>
+              <AlertCircle size={16} color={palette.danger} />
+              <Text style={[styles.errorText, { color: palette.danger }]}>
+                {error}
+              </Text>
             </View>
           )}
 
@@ -249,25 +251,33 @@ export default function AuthScreen() {
             </>
           )}
 
+          {/* Spotify Signature Green Primary CTA */}
           <Pressable
             onPress={() => void handleSubmit()}
             disabled={submitting}
-            style={[
+            style={({ pressed }) => [
               styles.submitBtn,
-              { backgroundColor: palette.fg, opacity: submitting ? 0.6 : 1 },
+              {
+                backgroundColor: palette.brand,
+                opacity: submitting ? 0.6 : pressed ? 0.88 : 1,
+              },
             ]}
           >
-            <Text style={[styles.submitText, { color: palette.bg }]}>
+            <Text style={[styles.submitText, { color: palette.onBrand }]}>
               {mode === 'login' ? t.signInSubmit : t.registerSubmit}
             </Text>
           </Pressable>
-        </View>
 
-        <Pressable onPress={() => router.back()} style={styles.guestBtn}>
-          <Text style={[styles.guestText, { color: palette.muted }]}>
-            {t.guestContinue}
-          </Text>
-        </Pressable>
+          {/* Spotify Outlined Secondary Pill */}
+          <Pressable
+            onPress={() => router.back()}
+            style={[styles.guestBtn, { borderColor: palette.subtle }]}
+          >
+            <Text style={[styles.guestText, { color: palette.fg }]}>
+              {t.guestContinue}
+            </Text>
+          </Pressable>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -296,7 +306,7 @@ function Field({
 }: FieldProps) {
   return (
     <View style={styles.field}>
-      <Text style={[styles.label, { color: palette.muted }]}>{label}</Text>
+      <Text style={[styles.label, { color: palette.fg }]}>{label}</Text>
       <TextInput
         value={value}
         onChangeText={onChangeText}
@@ -308,8 +318,7 @@ function Field({
         style={[
           styles.input,
           {
-            backgroundColor: palette.cardDeep,
-            borderColor: palette.border,
+            backgroundColor: palette.surfaceElevated,
             color: palette.fg,
           },
         ]}
@@ -320,65 +329,55 @@ function Field({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { paddingHorizontal: 20, gap: 18 },
+  scroll: { paddingHorizontal: 24, gap: 22 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
   },
   backBtn: {
-    width: 38,
-    height: 38,
+    padding: 4,
+  },
+  heroHeader: {
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 4,
+  },
+  logoBadge: {
+    width: 52,
+    height: 52,
     borderRadius: RADII.pill,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 4,
   },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  dot: { width: 7, height: 7, borderRadius: 99 },
-  eyebrow: {
-    fontFamily: FONTS.mono,
-    fontSize: 10.5,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  header: { gap: 6, marginTop: 4 },
   title: {
     fontFamily: FONTS.sansBold,
     fontSize: 28,
-    letterSpacing: -0.9,
+    letterSpacing: -0.7,
+    textAlign: 'center',
   },
   subtitle: {
     fontFamily: FONTS.sans,
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 20,
+    textAlign: 'center',
+    maxWidth: 300,
   },
-  segmented: {
+  modeRow: {
     flexDirection: 'row',
-    padding: 4,
+    justifyContent: 'center',
+    gap: 10,
+  },
+  modePill: {
+    paddingHorizontal: 20,
+    paddingVertical: 9,
     borderRadius: RADII.pill,
-    borderWidth: 1,
   },
-  segBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: RADII.pill,
-    alignItems: 'center',
+  modeText: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 13.5,
   },
-  segText: {
-    fontFamily: FONTS.monoMedium,
-    fontSize: 11.5,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-  },
-  card: {
-    borderRadius: RADII.xl,
-    borderWidth: 1,
-    padding: 18,
+  form: {
     gap: 14,
   },
   errorBox: {
@@ -386,53 +385,48 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     padding: 12,
-    borderRadius: RADII.md,
+    borderRadius: RADII.sm,
     borderWidth: 1,
   },
   errorText: {
     fontFamily: FONTS.sansMedium,
-    fontSize: 12.5,
+    fontSize: 13,
     flex: 1,
   },
   field: { gap: 6 },
   label: {
-    fontFamily: FONTS.mono,
-    fontSize: 10.5,
-    letterSpacing: 0.9,
-    textTransform: 'uppercase',
-  },
-  input: {
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontFamily: FONTS.sans,
+    fontFamily: FONTS.sansBold,
     fontSize: 14,
   },
+  input: {
+    borderRadius: RADII.xs,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    fontFamily: FONTS.sans,
+    fontSize: 15,
+  },
   demoHint: {
-    fontFamily: FONTS.mono,
-    fontSize: 11,
+    fontFamily: FONTS.sans,
+    fontSize: 12.5,
   },
   submitBtn: {
-    marginTop: 6,
+    marginTop: 8,
     borderRadius: RADII.pill,
-    paddingVertical: 14,
+    paddingVertical: 15,
     alignItems: 'center',
   },
   submitText: {
-    fontFamily: FONTS.monoMedium,
-    fontSize: 12,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
+    fontFamily: FONTS.sansBold,
+    fontSize: 15,
   },
   guestBtn: {
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    paddingVertical: 14,
     alignItems: 'center',
-    paddingVertical: 10,
   },
   guestText: {
-    fontFamily: FONTS.mono,
-    fontSize: 11.5,
-    letterSpacing: 0.6,
-    textDecorationLine: 'underline',
+    fontFamily: FONTS.sansBold,
+    fontSize: 14,
   },
 });

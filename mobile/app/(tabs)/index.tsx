@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,45 +12,32 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  Clock,
-  CloudRain,
-  Compass,
-  Globe,
-  Layers,
-  Moon,
+  Disc3,
   Play,
   RefreshCw,
-  Search,
-  Snowflake,
-  Sun,
   Trash2,
   User,
-  Wind,
 } from 'lucide-react-native';
 import { useSettingsStore } from '@/core/stores/useSettingsStore';
 import { useAuthStore } from '@/features/auth/useAuthStore';
 import { usePlayerStore } from '@/features/audio/usePlayerStore';
 import { COUNTRIES, TRANSLATIONS } from '@/core/i18n/translations';
-import { FONTS, getPalette, RADII } from '@/core/theme/tokens';
-import type { CuratedMix, Track, WeatherScene } from '@/shared/types/domain';
+import {
+  FONTS,
+  getPalette,
+  MIX_CARD_ACCENTS,
+  RADII,
+} from '@/core/theme/tokens';
+import type { CuratedMix, Track } from '@/shared/types/domain';
 import {
   fetchCountryCharts,
   fetchCuratedMixes,
   fetchDailyDiscover,
 } from '@/features/discovery/ytmService';
 import { LOCAL_FEATURED_TRACK, STARTER_TRACKS } from '@/features/lyrics/localLyrics';
-import { AtmosphereBackdrop } from '@/shared/components/AtmosphereBackdrop';
-import { VaporLyricText } from '@/shared/components/VaporLyricText';
 import { TrackRow } from '@/shared/components/TrackRow';
 
-type DiscoveryTab = 'top' | 'recent' | 'daily' | 'mixes';
-
-const MOOD_ICONS: Record<WeatherScene, typeof Wind> = {
-  aurora: Wind,
-  rain: CloudRain,
-  snow: Snowflake,
-  godrays: Sun,
-};
+type HomeFilter = 'all' | 'top' | 'recent' | 'daily' | 'mixes';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -58,8 +46,6 @@ export default function HomeScreen() {
   const theme = useSettingsStore((s) => s.theme);
   const lang = useSettingsStore((s) => s.lang);
   const country = useSettingsStore((s) => s.country);
-  const toggleTheme = useSettingsStore((s) => s.toggleTheme);
-  const toggleLang = useSettingsStore((s) => s.toggleLang);
   const setCountry = useSettingsStore((s) => s.setCountry);
 
   const user = useAuthStore((s) => s.user);
@@ -77,8 +63,7 @@ export default function HomeScreen() {
   const palette = getPalette(theme);
   const t = TRANSLATIONS[lang];
 
-  const [slideIndex, setSlideIndex] = useState(0);
-  const [activeTab, setActiveTab] = useState<DiscoveryTab>('top');
+  const [activeFilter, setActiveFilter] = useState<HomeFilter>('all');
   const [charts, setCharts] = useState<Track[]>(STARTER_TRACKS);
   const [discover, setDiscover] = useState<Track[]>([]);
   const [mixes, setMixes] = useState<CuratedMix[]>([]);
@@ -94,14 +79,6 @@ export default function HomeScreen() {
     setToast(msg);
     setTimeout(() => setToast(null), 1800);
   }, []);
-
-  // Rotate hero editorial slides every 6.5s like the web stage
-  useEffect(() => {
-    const id = setInterval(() => {
-      setSlideIndex((prev) => (prev + 1) % t.hero.idleSlides.length);
-    }, 6500);
-    return () => clearInterval(id);
-  }, [t.hero.idleSlides.length]);
 
   const loadCharts = useCallback(async () => {
     setLoadingCharts(true);
@@ -130,16 +107,16 @@ export default function HomeScreen() {
   }, [loadCharts]);
 
   useEffect(() => {
-    if (activeTab === 'daily' && discover.length === 0) {
-      void loadDiscover();
-    }
-  }, [activeTab, discover.length, loadDiscover]);
-
-  useEffect(() => {
-    if (activeTab === 'mixes' && mixes.length === 0) {
+    if (mixes.length === 0) {
       void loadMixes();
     }
-  }, [activeTab, mixes.length, loadMixes]);
+  }, [mixes.length, loadMixes]);
+
+  useEffect(() => {
+    if ((activeFilter === 'daily' || activeFilter === 'all') && discover.length === 0) {
+      void loadDiscover();
+    }
+  }, [activeFilter, discover.length, loadDiscover]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -165,221 +142,410 @@ export default function HomeScreen() {
     }
   };
 
-  const currentSlide = t.hero.idleSlides[slideIndex] ?? t.hero.idleSlides[0];
+  // Spotify 2x3 quick-access shortcuts (Featured + top unique tracks)
+  const quickShortcuts = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Track[] = [];
+    const pool = [LOCAL_FEATURED_TRACK, ...history, ...charts, ...STARTER_TRACKS];
+    for (const item of pool) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        list.push(item);
+      }
+      if (list.length >= 6) break;
+    }
+    return list;
+  }, [history, charts]);
+
+  const jumpBackTracks = useMemo(() => {
+    return history.length > 0 ? history.slice(0, 8) : STARTER_TRACKS.slice(0, 8);
+  }, [history]);
+
+  const userInitial = (user?.fullName || 'Z').trim().charAt(0).toUpperCase();
   const currentCountry = COUNTRIES.find((c) => c.code === country) ?? COUNTRIES[0];
   const selectedMix = mixes.find((m) => m.id === selectedMixId) ?? mixes[0];
+
+  const filters: Array<{ id: HomeFilter; label: string }> = [
+    { id: 'all', label: t.discovery.allTab },
+    { id: 'top', label: t.discovery.topCountryTab },
+    { id: 'recent', label: t.discovery.lastPlayedTab },
+    { id: 'daily', label: t.discovery.dailyDiscoverTab },
+    { id: 'mixes', label: t.discovery.mixedForYouTab },
+  ];
 
   return (
     <View style={[styles.container, { backgroundColor: palette.bg }]}>
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 152 },
+          { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 158 },
         ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => void handleRefresh()}
-            tintColor={palette.brandText}
+            tintColor={palette.brand}
           />
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Studio Bar */}
-        <View style={styles.topBar}>
-          <View style={styles.brandGroup}>
-            <View style={[styles.brandDot, { backgroundColor: palette.brand }]} />
-            <Text style={[styles.brandText, { color: palette.fg }]}>Z Music</Text>
-          </View>
-
-          <View style={styles.topActions}>
-            <Pressable
-              onPress={toggleLang}
-              style={[
-                styles.smallPill,
-                { borderColor: palette.border, backgroundColor: palette.card },
-              ]}
-            >
-              <Text style={[styles.monoSm, { color: palette.fg }]}>
-                {lang.toUpperCase()}
+        {/* Spotify Top Bar: Avatar + Filter Pills */}
+        <View style={styles.topRow}>
+          <Pressable
+            onPress={() => router.push(user ? '/(tabs)/profile' : '/(auth)/auth')}
+            style={[
+              styles.avatarBtn,
+              {
+                backgroundColor: user ? palette.brand : palette.surfaceElevated,
+              },
+            ]}
+          >
+            {user ? (
+              <Text style={[styles.avatarInitial, { color: palette.onBrand }]}>
+                {userInitial}
               </Text>
-            </Pressable>
+            ) : (
+              <User size={16} color={palette.fg} />
+            )}
+          </Pressable>
 
-            <Pressable
-              onPress={toggleTheme}
-              style={[
-                styles.iconPill,
-                { borderColor: palette.border, backgroundColor: palette.card },
-              ]}
-            >
-              {theme === 'dark' ? (
-                <Sun size={14} color={palette.fg} />
-              ) : (
-                <Moon size={14} color={palette.fg} />
-              )}
-            </Pressable>
-
-            <Pressable
-              onPress={() =>
-                router.push(user ? '/(tabs)/profile' : '/(auth)/auth')
-              }
-              style={[
-                styles.accountPill,
-                {
-                  borderColor: palette.border,
-                  backgroundColor: user ? palette.surface : palette.fg,
-                },
-              ]}
-            >
-              <User size={13} color={user ? palette.brandText : palette.bg} />
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.monoSm,
-                  { color: user ? palette.fg : palette.bg, maxWidth: 88 },
-                ]}
-              >
-                {user ? `@${user.username}` : t.auth.signInTab}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Editorial Hero Card — Exact Web Copy */}
-        <View
-          style={[
-            styles.heroCard,
-            { backgroundColor: palette.card, borderColor: palette.border },
-          ]}
-        >
-          <AtmosphereBackdrop mood={currentSlide.mood} mode={theme} />
-
-          <View style={styles.heroHeader}>
-            <View style={styles.kickerRow}>
-              <View style={[styles.kickerDot, { backgroundColor: palette.brand }]} />
-              <Text style={[styles.kickerText, { color: palette.brandText }]}>
-                {currentSlide.kicker}
-              </Text>
-            </View>
-            <Text style={[styles.monoMuted, { color: palette.muted }]}>
-              0{slideIndex + 1} / 0{t.hero.idleSlides.length}
-            </Text>
-          </View>
-
-          <View style={styles.heroBody}>
-            <VaporLyricText
-              text={currentSlide.headline}
-              textKey={`hero-${lang}-${slideIndex}`}
-              color={palette.fg}
-              fontSize={25}
-              staggerMs={32}
-            />
-            <Text style={[styles.heroSubline, { color: palette.muted }]}>
-              {currentSlide.subline}
-            </Text>
-          </View>
-
-          {/* Slide selector ticks */}
-          <View style={styles.slideTicks}>
-            {t.hero.idleSlides.map((s, idx) => (
-              <Pressable
-                key={s.kicker}
-                onPress={() => setSlideIndex(idx)}
-                style={[
-                  styles.tick,
-                  {
-                    backgroundColor:
-                      idx === slideIndex ? palette.brand : palette.rail,
-                    flex: idx === slideIndex ? 2 : 1,
-                  },
-                ]}
-              />
-            ))}
-          </View>
-
-          <View style={styles.heroCtas}>
-            <Pressable
-              onPress={() => handlePlay(LOCAL_FEATURED_TRACK)}
-              style={[styles.primaryCta, { backgroundColor: palette.fg }]}
-            >
-              <Play size={13} color={palette.bg} fill={palette.bg} />
-              <Text style={[styles.primaryCtaText, { color: palette.bg }]}>
-                {t.hero.playFeatured}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => router.push('/(tabs)/search')}
-              style={[
-                styles.secondaryCta,
-                { borderColor: palette.border, backgroundColor: palette.cardDeep },
-              ]}
-            >
-              <Search size={13} color={palette.fg} />
-              <Text style={[styles.secondaryCtaText, { color: palette.fg }]}>
-                {t.hero.searchCta}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Section 01 · Music & Discovery (Same Song Lists as Web, NO Lyric Parts) */}
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.eyebrow, { color: palette.brandText }]}>
-            {t.discovery.eyebrow}
-          </Text>
-          <Text style={[styles.sectionTitle, { color: palette.fg }]}>
-            {t.discovery.heading}
-          </Text>
-          <Text style={[styles.sectionSub, { color: palette.muted }]}>
-            {t.discovery.subheading}
-          </Text>
-        </View>
-
-        {/* Discovery Tabs */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabRow}
-        >
-          {(
-            [
-              { id: 'top', label: t.discovery.topCountryTab, Icon: Globe },
-              { id: 'recent', label: t.discovery.lastPlayedTab, Icon: Clock },
-              { id: 'daily', label: t.discovery.dailyDiscoverTab, Icon: Compass },
-              { id: 'mixes', label: t.discovery.mixedForYouTab, Icon: Layers },
-            ] as const
-          ).map(({ id, label, Icon }) => {
-            const active = activeTab === id;
-            return (
-              <Pressable
-                key={id}
-                onPress={() => setActiveTab(id)}
-                style={[
-                  styles.filterTab,
-                  {
-                    backgroundColor: active ? palette.fg : palette.card,
-                    borderColor: active ? palette.fg : palette.border,
-                  },
-                ]}
-              >
-                <Icon size={13} color={active ? palette.bg : palette.muted} />
-                <Text
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}
+          >
+            {filters.map((f) => {
+              const active = activeFilter === f.id;
+              return (
+                <Pressable
+                  key={f.id}
+                  onPress={() => setActiveFilter(f.id)}
                   style={[
-                    styles.filterTabText,
-                    { color: active ? palette.bg : palette.fg },
+                    styles.filterPill,
+                    {
+                      backgroundColor: active
+                        ? palette.brand
+                        : palette.surfaceElevated,
+                    },
                   ]}
                 >
-                  {label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+                  <Text
+                    style={[
+                      styles.filterPillText,
+                      {
+                        color: active ? palette.onBrand : palette.fg,
+                        fontFamily: active ? FONTS.sansSemiBold : FONTS.sansMedium,
+                      },
+                    ]}
+                  >
+                    {f.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
 
-        {/* TAB 1: TOP BY COUNTRY */}
-        {activeTab === 'top' && (
-          <View style={styles.listSection}>
+        {/* ALL VIEW: Full Spotify Home Feed */}
+        {activeFilter === 'all' && (
+          <>
+            {/* 2x3 Quick-Access Shortcut Grid */}
+            <View style={styles.shortcutGrid}>
+              {quickShortcuts.map((track) => {
+                const isCurrent = activeTrack?.id === track.id;
+                return (
+                  <Pressable
+                    key={track.id}
+                    onPress={() => handlePlay(track)}
+                    style={({ pressed }) => [
+                      styles.shortcutTile,
+                      {
+                        backgroundColor: palette.surfaceElevated,
+                        opacity: pressed ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.shortcutArtWrap,
+                        { backgroundColor: palette.cardDeep },
+                      ]}
+                    >
+                      {track.thumbnail ? (
+                        <Image
+                          source={{ uri: track.thumbnail }}
+                          style={styles.shortcutArt}
+                        />
+                      ) : (
+                        <Disc3 size={20} color={palette.muted} />
+                      )}
+                    </View>
+                    <Text
+                      numberOfLines={2}
+                      style={[
+                        styles.shortcutTitle,
+                        { color: isCurrent ? palette.brand : palette.fg },
+                      ]}
+                    >
+                      {track.title}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* Made For You (Mixes Carousel) */}
+            <View style={styles.sectionBlock}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={[styles.sectionTitle, { color: palette.fg }]}>
+                  {t.discovery.madeForYou}
+                </Text>
+              </View>
+
+              {loadingMixes && mixes.length === 0 ? (
+                <LoadingState label={t.discovery.loadingFeed} palette={palette} />
+              ) : (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.carouselRow}
+                >
+                  {mixes.map((mix) => {
+                    const copy = t.discovery.mixes[mix.key];
+                    const accent = MIX_CARD_ACCENTS[mix.key] ?? {
+                      bg: '#1E3A5F',
+                      stripe: palette.brand,
+                    };
+                    const coverThumb = mix.tracks[0]?.thumbnail;
+                    return (
+                      <Pressable
+                        key={mix.id}
+                        onPress={() => {
+                          if (mix.tracks.length > 0) {
+                            void playTracksList(mix.tracks, 0);
+                            router.push('/player');
+                          }
+                        }}
+                        style={({ pressed }) => [
+                          styles.mixCarouselCard,
+                          pressed && { opacity: 0.82 },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.mixCover,
+                            { backgroundColor: accent.bg },
+                          ]}
+                        >
+                          {coverThumb ? (
+                            <Image
+                              source={{ uri: coverThumb }}
+                              style={[StyleSheet.absoluteFill, { opacity: 0.42 }]}
+                            />
+                          ) : null}
+                          <View
+                            style={[
+                              styles.mixStripe,
+                              { backgroundColor: accent.stripe },
+                            ]}
+                          />
+                          <View style={styles.mixCoverContent}>
+                            <Text style={styles.mixBadgeText}>Z MIX</Text>
+                            <Text numberOfLines={2} style={styles.mixCoverTitle}>
+                              {copy.title}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text
+                          numberOfLines={2}
+                          style={[styles.cardCaption, { color: palette.muted }]}
+                        >
+                          {copy.desc}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </View>
+
+            {/* Jump Back In Carousel */}
+            <View style={styles.sectionBlock}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={[styles.sectionTitle, { color: palette.fg }]}>
+                  {t.discovery.jumpBackIn}
+                </Text>
+              </View>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.carouselRow}
+              >
+                {jumpBackTracks.map((track, idx) => (
+                  <Pressable
+                    key={`${track.id}-${idx}`}
+                    onPress={() => handlePlay(track)}
+                    style={({ pressed }) => [
+                      styles.albumCard,
+                      pressed && { opacity: 0.82 },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.albumArtWrap,
+                        { backgroundColor: palette.surface },
+                      ]}
+                    >
+                      {track.thumbnail ? (
+                        <Image
+                          source={{ uri: track.thumbnail }}
+                          style={styles.albumArt}
+                        />
+                      ) : (
+                        <Disc3 size={34} color={palette.muted} />
+                      )}
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.albumTitle,
+                        {
+                          color:
+                            activeTrack?.id === track.id
+                              ? palette.brand
+                              : palette.fg,
+                        },
+                      ]}
+                    >
+                      {track.title}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.albumArtist, { color: palette.muted }]}
+                    >
+                      {track.artist}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+
+            {/* Top Charts Preview */}
+            <View style={styles.sectionBlock}>
+              <View style={styles.sectionHeaderRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.sectionTitle, { color: palette.fg }]}>
+                    {t.discovery.topCountryTitle}
+                  </Text>
+                  <Text style={[styles.sectionSub, { color: palette.muted }]}>
+                    {lang === 'id' ? currentCountry.labelId : currentCountry.labelEn}
+                  </Text>
+                </View>
+                {charts.length > 0 && (
+                  <Pressable
+                    onPress={() => {
+                      void playTracksList(charts, 0);
+                      router.push('/player');
+                    }}
+                    style={[
+                      styles.greenPlayFab,
+                      { backgroundColor: palette.brand },
+                    ]}
+                  >
+                    <Play
+                      size={18}
+                      color={palette.onBrand}
+                      fill={palette.onBrand}
+                    />
+                  </Pressable>
+                )}
+              </View>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.countryRow}
+              >
+                {COUNTRIES.map((c) => {
+                  const active = c.code === country;
+                  return (
+                    <Pressable
+                      key={c.code}
+                      onPress={() => setCountry(c.code)}
+                      style={[
+                        styles.countryChip,
+                        {
+                          backgroundColor: active
+                            ? palette.fg
+                            : palette.surfaceElevated,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.countryText,
+                          {
+                            color: active ? palette.bg : palette.fg,
+                          },
+                        ]}
+                      >
+                        {c.short}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {loadingCharts ? (
+                <LoadingState label={t.discovery.loadingFeed} palette={palette} />
+              ) : (
+                <View style={styles.trackList}>
+                  {charts.slice(0, 8).map((track, idx) => (
+                    <TrackRow
+                      key={track.id}
+                      track={track}
+                      index={idx}
+                      palette={palette}
+                      isActive={activeTrack?.id === track.id}
+                      isLoading={loadingTrackId === track.id}
+                      onPress={() => handlePlay(track)}
+                      onQueue={() => handleQueue(track)}
+                      onSavePlaylist={() => handleSave(track)}
+                    />
+                  ))}
+                </View>
+              )}
+            </View>
+          </>
+        )}
+
+        {/* FILTER: TOP BY COUNTRY */}
+        {activeFilter === 'top' && (
+          <View style={styles.sectionBlock}>
+            <View style={styles.sectionHeaderRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.sectionTitle, { color: palette.fg }]}>
+                  {t.discovery.topCountryTitle}
+                </Text>
+                <Text style={[styles.sectionSub, { color: palette.muted }]}>
+                  {t.discovery.topCountrySubtitle}{' '}
+                  {lang === 'id' ? currentCountry.labelId : currentCountry.labelEn}
+                </Text>
+              </View>
+              {charts.length > 0 && (
+                <Pressable
+                  onPress={() => {
+                    void playTracksList(charts, 0);
+                    router.push('/player');
+                  }}
+                  style={[styles.greenPlayFab, { backgroundColor: palette.brand }]}
+                >
+                  <Play size={18} color={palette.onBrand} fill={palette.onBrand} />
+                </Pressable>
+              )}
+            </View>
+
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -394,15 +560,16 @@ export default function HomeScreen() {
                     style={[
                       styles.countryChip,
                       {
-                        backgroundColor: active ? palette.brandSoft : palette.cardDeep,
-                        borderColor: active ? palette.brandText : palette.border,
+                        backgroundColor: active
+                          ? palette.fg
+                          : palette.surfaceElevated,
                       },
                     ]}
                   >
                     <Text
                       style={[
-                        styles.monoSm,
-                        { color: active ? palette.brandText : palette.muted },
+                        styles.countryText,
+                        { color: active ? palette.bg : palette.fg },
                       ]}
                     >
                       {c.short}
@@ -411,35 +578,6 @@ export default function HomeScreen() {
                 );
               })}
             </ScrollView>
-
-            <View style={styles.subHeaderRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.listTitle, { color: palette.fg }]}>
-                  {t.discovery.topCountryTitle}
-                </Text>
-                <Text style={[styles.listSub, { color: palette.muted }]}>
-                  {t.discovery.topCountrySubtitle}{' '}
-                  {lang === 'id' ? currentCountry.labelId : currentCountry.labelEn}
-                </Text>
-              </View>
-              {charts.length > 0 && (
-                <Pressable
-                  onPress={() => {
-                    void playTracksList(charts, 0);
-                    router.push('/player');
-                  }}
-                  style={[
-                    styles.playAllBtn,
-                    { borderColor: palette.border, backgroundColor: palette.card },
-                  ]}
-                >
-                  <Play size={11} color={palette.fg} fill={palette.fg} />
-                  <Text style={[styles.monoSm, { color: palette.fg }]}>
-                    {t.discovery.playAll}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
 
             {loadingCharts ? (
               <LoadingState label={t.discovery.loadingFeed} palette={palette} />
@@ -463,15 +601,15 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* TAB 2: RECENTLY PLAYED */}
-        {activeTab === 'recent' && (
-          <View style={styles.listSection}>
-            <View style={styles.subHeaderRow}>
+        {/* FILTER: RECENTLY PLAYED */}
+        {activeFilter === 'recent' && (
+          <View style={styles.sectionBlock}>
+            <View style={styles.sectionHeaderRow}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.listTitle, { color: palette.fg }]}>
+                <Text style={[styles.sectionTitle, { color: palette.fg }]}>
                   {t.discovery.lastPlayedTitle}
                 </Text>
-                <Text style={[styles.listSub, { color: palette.muted }]}>
+                <Text style={[styles.sectionSub, { color: palette.muted }]}>
                   {t.discovery.lastPlayedSubtitle}
                 </Text>
               </View>
@@ -479,12 +617,12 @@ export default function HomeScreen() {
                 <Pressable
                   onPress={clearHistory}
                   style={[
-                    styles.playAllBtn,
-                    { borderColor: palette.border, backgroundColor: palette.card },
+                    styles.actionChip,
+                    { backgroundColor: palette.surfaceElevated },
                   ]}
                 >
-                  <Trash2 size={12} color={palette.muted} />
-                  <Text style={[styles.monoSm, { color: palette.muted }]}>
+                  <Trash2 size={14} color={palette.muted} />
+                  <Text style={[styles.actionChipText, { color: palette.fg }]}>
                     {t.discovery.clearHistory}
                   </Text>
                 </Pressable>
@@ -493,10 +631,7 @@ export default function HomeScreen() {
 
             {history.length === 0 ? (
               <View
-                style={[
-                  styles.emptyBox,
-                  { backgroundColor: palette.card, borderColor: palette.border },
-                ]}
+                style={[styles.emptyBox, { backgroundColor: palette.card }]}
               >
                 <Text style={[styles.emptyText, { color: palette.muted }]}>
                   {t.discovery.lastPlayedEmpty}
@@ -521,15 +656,15 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* TAB 3: DAILY DISCOVER */}
-        {activeTab === 'daily' && (
-          <View style={styles.listSection}>
-            <View style={styles.subHeaderRow}>
+        {/* FILTER: DAILY DISCOVER */}
+        {activeFilter === 'daily' && (
+          <View style={styles.sectionBlock}>
+            <View style={styles.sectionHeaderRow}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.listTitle, { color: palette.fg }]}>
+                <Text style={[styles.sectionTitle, { color: palette.fg }]}>
                   {t.discovery.dailyDiscoverTitle}
                 </Text>
-                <Text style={[styles.listSub, { color: palette.muted }]}>
+                <Text style={[styles.sectionSub, { color: palette.muted }]}>
                   {t.discovery.dailyDiscoverSubtitle}
                 </Text>
               </View>
@@ -539,12 +674,12 @@ export default function HomeScreen() {
                   setDiscover([]);
                 }}
                 style={[
-                  styles.playAllBtn,
-                  { borderColor: palette.border, backgroundColor: palette.card },
+                  styles.actionChip,
+                  { backgroundColor: palette.surfaceElevated },
                 ]}
               >
-                <RefreshCw size={12} color={palette.fg} />
-                <Text style={[styles.monoSm, { color: palette.fg }]}>
+                <RefreshCw size={14} color={palette.fg} />
+                <Text style={[styles.actionChipText, { color: palette.fg }]}>
                   {t.discovery.refreshDiscover}
                 </Text>
               </Pressable>
@@ -572,18 +707,29 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* TAB 4: MIXED FOR YOU */}
-        {activeTab === 'mixes' && (
-          <View style={styles.listSection}>
-            <View style={styles.subHeaderRow}>
+        {/* FILTER: MIXED FOR YOU */}
+        {activeFilter === 'mixes' && (
+          <View style={styles.sectionBlock}>
+            <View style={styles.sectionHeaderRow}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.listTitle, { color: palette.fg }]}>
+                <Text style={[styles.sectionTitle, { color: palette.fg }]}>
                   {t.discovery.mixedForYouTitle}
                 </Text>
-                <Text style={[styles.listSub, { color: palette.muted }]}>
+                <Text style={[styles.sectionSub, { color: palette.muted }]}>
                   {t.discovery.mixedForYouSubtitle}
                 </Text>
               </View>
+              {selectedMix && selectedMix.tracks.length > 0 && (
+                <Pressable
+                  onPress={() => {
+                    void playTracksList(selectedMix.tracks, 0);
+                    router.push('/player');
+                  }}
+                  style={[styles.greenPlayFab, { backgroundColor: palette.brand }]}
+                >
+                  <Play size={18} color={palette.onBrand} fill={palette.onBrand} />
+                </Pressable>
+              )}
             </View>
 
             {loadingMixes ? (
@@ -593,39 +739,59 @@ export default function HomeScreen() {
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.mixCardsRow}
+                  contentContainerStyle={styles.carouselRow}
                 >
                   {mixes.map((mix) => {
                     const copy = t.discovery.mixes[mix.key];
                     const active = mix.id === selectedMix?.id;
-                    const Icon = MOOD_ICONS[mix.mood];
+                    const accent = MIX_CARD_ACCENTS[mix.key] ?? {
+                      bg: '#1E3A5F',
+                      stripe: palette.brand,
+                    };
+                    const coverThumb = mix.tracks[0]?.thumbnail;
                     return (
                       <Pressable
                         key={mix.id}
                         onPress={() => setSelectedMixId(mix.id)}
-                        style={[
-                          styles.mixCard,
-                          {
-                            backgroundColor: active ? palette.surface : palette.card,
-                            borderColor: active ? palette.brandText : palette.border,
-                          },
-                        ]}
+                        style={styles.mixCarouselCard}
                       >
-                        <View style={styles.mixTop}>
-                          <Icon
-                            size={15}
-                            color={active ? palette.brandText : palette.muted}
+                        <View
+                          style={[
+                            styles.mixCover,
+                            {
+                              backgroundColor: accent.bg,
+                              borderWidth: active ? 2 : 0,
+                              borderColor: palette.brand,
+                            },
+                          ]}
+                        >
+                          {coverThumb ? (
+                            <Image
+                              source={{ uri: coverThumb }}
+                              style={[StyleSheet.absoluteFill, { opacity: 0.42 }]}
+                            />
+                          ) : null}
+                          <View
+                            style={[
+                              styles.mixStripe,
+                              { backgroundColor: accent.stripe },
+                            ]}
                           />
-                          <Text style={[styles.monoMuted, { color: palette.muted }]}>
-                            {mix.tracks.length} {t.discovery.tracksCount}
-                          </Text>
+                          <View style={styles.mixCoverContent}>
+                            <Text style={styles.mixBadgeText}>
+                              {mix.tracks.length} {t.discovery.tracksCount.toUpperCase()}
+                            </Text>
+                            <Text numberOfLines={2} style={styles.mixCoverTitle}>
+                              {copy.title}
+                            </Text>
+                          </View>
                         </View>
-                        <Text style={[styles.mixTitle, { color: palette.fg }]}>
-                          {copy.title}
-                        </Text>
                         <Text
                           numberOfLines={2}
-                          style={[styles.mixDesc, { color: palette.muted }]}
+                          style={[
+                            styles.cardCaption,
+                            { color: active ? palette.fg : palette.muted },
+                          ]}
                         >
                           {copy.desc}
                         </Text>
@@ -681,247 +847,232 @@ function LoadingState({
   palette: ReturnType<typeof getPalette>;
 }) {
   return (
-    <View
-      style={[
-        styles.loadingBox,
-        { backgroundColor: palette.card, borderColor: palette.border },
-      ]}
-    >
-      <ActivityIndicator size="small" color={palette.brandText} />
-      <Text style={[styles.monoMuted, { color: palette.muted }]}>{label}</Text>
+    <View style={styles.loadingBox}>
+      <ActivityIndicator size="small" color={palette.brand} />
+      <Text style={[styles.loadingText, { color: palette.muted }]}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { paddingHorizontal: 16, gap: 18 },
-  topBar: {
+  scroll: { paddingHorizontal: 16, gap: 24 },
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
   },
-  brandGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  brandDot: { width: 9, height: 9, borderRadius: 99 },
-  brandText: {
+  avatarBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitial: {
     fontFamily: FONTS.sansBold,
-    fontSize: 19,
-    letterSpacing: -0.6,
+    fontSize: 15,
   },
-  topActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  smallPill: {
-    height: 32,
-    paddingHorizontal: 10,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  filterRow: {
+    gap: 8,
+    paddingRight: 8,
   },
-  iconPill: {
-    width: 32,
-    height: 32,
+  filterPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     borderRadius: RADII.pill,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  accountPill: {
-    height: 32,
-    paddingHorizontal: 11,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
+  filterPillText: {
+    fontSize: 13,
+  },
+  shortcutGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  shortcutTile: {
+    width: '48.7%',
+    height: 56,
+    borderRadius: RADII.xs,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-  },
-  monoSm: {
-    fontFamily: FONTS.monoMedium,
-    fontSize: 10.5,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-  },
-  monoMuted: {
-    fontFamily: FONTS.mono,
-    fontSize: 10.5,
-    letterSpacing: 0.6,
-  },
-  heroCard: {
-    borderRadius: RADII.xl,
-    borderWidth: 1,
-    padding: 18,
     overflow: 'hidden',
-    gap: 16,
+    gap: 8,
+    paddingRight: 8,
   },
-  heroHeader: {
+  shortcutArtWrap: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shortcutArt: {
+    width: '100%',
+    height: '100%',
+  },
+  shortcutTitle: {
+    flex: 1,
+    fontFamily: FONTS.sansBold,
+    fontSize: 12.5,
+    lineHeight: 16,
+    letterSpacing: -0.1,
+  },
+  sectionBlock: {
+    gap: 12,
+  },
+  sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  kickerRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  kickerDot: { width: 6, height: 6, borderRadius: 99 },
-  kickerText: {
-    fontFamily: FONTS.monoMedium,
-    fontSize: 10.5,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  heroBody: { gap: 10, minHeight: 112, justifyContent: 'center' },
-  heroSubline: {
-    fontFamily: FONTS.sans,
-    fontSize: 13.5,
-    lineHeight: 20,
-  },
-  slideTicks: { flexDirection: 'row', gap: 6 },
-  tick: { height: 2.5, borderRadius: 99 },
-  heroCtas: { flexDirection: 'row', gap: 8 },
-  primaryCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: RADII.pill,
-  },
-  primaryCtaText: {
-    fontFamily: FONTS.monoMedium,
-    fontSize: 11,
-    letterSpacing: 0.7,
-    textTransform: 'uppercase',
-  },
-  secondaryCta: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-  },
-  secondaryCtaText: {
-    fontFamily: FONTS.sansMedium,
-    fontSize: 12.5,
-  },
-  sectionHeader: { gap: 4, marginTop: 4 },
-  eyebrow: {
-    fontFamily: FONTS.monoMedium,
-    fontSize: 10.5,
-    letterSpacing: 1.3,
-    textTransform: 'uppercase',
+    gap: 12,
   },
   sectionTitle: {
     fontFamily: FONTS.sansBold,
-    fontSize: 23,
-    letterSpacing: -0.7,
+    fontSize: 22,
+    letterSpacing: -0.6,
   },
   sectionSub: {
     fontFamily: FONTS.sans,
     fontSize: 13,
-    lineHeight: 19,
+    marginTop: 2,
   },
-  tabRow: { gap: 8, paddingVertical: 2 },
-  filterTab: {
+  greenPlayFab: {
+    width: 42,
+    height: 42,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingLeft: 2,
+  },
+  carouselRow: {
+    gap: 14,
+    paddingRight: 8,
+  },
+  mixCarouselCard: {
+    width: 152,
+    gap: 8,
+  },
+  mixCover: {
+    width: 152,
+    height: 152,
+    borderRadius: RADII.sm,
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+  },
+  mixStripe: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 6,
+  },
+  mixCoverContent: {
+    padding: 12,
+    gap: 4,
+    backgroundColor: 'rgba(0,0,0,0.34)',
+  },
+  mixBadgeText: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 10,
+    letterSpacing: 1,
+    color: '#FFFFFF',
+    opacity: 0.9,
+  },
+  mixCoverTitle: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 16,
+    lineHeight: 20,
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  cardCaption: {
+    fontFamily: FONTS.sans,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  albumCard: {
+    width: 136,
+    gap: 6,
+  },
+  albumArtWrap: {
+    width: 136,
+    height: 136,
+    borderRadius: RADII.sm,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  albumArt: {
+    width: '100%',
+    height: '100%',
+  },
+  albumTitle: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13.5,
+    letterSpacing: -0.1,
+  },
+  albumArtist: {
+    fontFamily: FONTS.sans,
+    fontSize: 12,
+  },
+  countryRow: {
+    gap: 8,
+  },
+  countryChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: RADII.pill,
+  },
+  countryText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12,
+  },
+  trackList: {
+    gap: 2,
+  },
+  actionChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-  },
-  filterTabText: {
-    fontFamily: FONTS.monoMedium,
-    fontSize: 11,
-    letterSpacing: 0.5,
-  },
-  listSection: { gap: 12 },
-  countryRow: { gap: 6 },
-  countryChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-  },
-  subHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  listTitle: {
-    fontFamily: FONTS.sansSemiBold,
-    fontSize: 16,
-    letterSpacing: -0.3,
-  },
-  listSub: {
-    fontFamily: FONTS.sans,
-    fontSize: 12.5,
-    marginTop: 2,
-  },
-  playAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: RADII.pill,
-    borderWidth: 1,
   },
-  trackList: { gap: 8 },
-  loadingBox: {
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    padding: 28,
-    alignItems: 'center',
-    gap: 10,
+  actionChipText: {
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12.5,
   },
   emptyBox: {
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    padding: 22,
+    borderRadius: RADII.md,
+    padding: 24,
     alignItems: 'center',
   },
   emptyText: {
     fontFamily: FONTS.sans,
-    fontSize: 13,
+    fontSize: 13.5,
     textAlign: 'center',
-    lineHeight: 19,
+    lineHeight: 20,
   },
-  mixCardsRow: { gap: 10 },
-  mixCard: {
-    width: 196,
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    padding: 14,
-    gap: 8,
-  },
-  mixTop: {
-    flexDirection: 'row',
+  loadingBox: {
+    paddingVertical: 28,
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
   },
-  mixTitle: {
-    fontFamily: FONTS.sansSemiBold,
-    fontSize: 14.5,
-    letterSpacing: -0.2,
-  },
-  mixDesc: {
+  loadingText: {
     fontFamily: FONTS.sans,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
   },
   toast: {
     position: 'absolute',
-    left: 24,
-    right: 24,
+    left: 20,
+    right: 20,
     paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: RADII.pill,
+    paddingVertical: 12,
+    borderRadius: RADII.sm,
     alignItems: 'center',
   },
   toastText: {
-    fontFamily: FONTS.monoMedium,
-    fontSize: 11.5,
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
   },
 });

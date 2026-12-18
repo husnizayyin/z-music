@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 import {
   ActivityIndicator,
   Image,
@@ -6,10 +6,10 @@ import {
   StyleSheet,
   Text,
   View,
-} from 'react-native';
-import { Disc3, ListPlus, Play, Plus } from 'lucide-react-native';
-import type { Track } from '@/shared/types/domain';
-import { FONTS, RADII, type ThemePalette } from '@/core/theme/tokens';
+} from "react-native";
+import { Disc3, ListPlus, PlusCircle } from "lucide-react-native";
+import type { Track } from "@/shared/types/domain";
+import { FONTS, RADII, type ThemePalette } from "@/core/theme/tokens";
 
 interface TrackRowProps {
   track: Track;
@@ -37,47 +37,36 @@ export function TrackRow({
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
-        {
-          backgroundColor: isActive
-            ? palette.surface
-            : pressed
-              ? palette.cardDeep
-              : palette.card,
-          borderColor: isActive ? palette.brandText : palette.border,
+        pressed && {
+          backgroundColor:
+            palette.mode === "dark"
+              ? "rgba(255,255,255,0.06)"
+              : "rgba(18,18,18,0.05)",
         },
       ]}
     >
-      {typeof index === 'number' && (
+      {typeof index === "number" && (
         <Text
           style={[
             styles.indexText,
-            { color: isActive ? palette.brandText : palette.muted },
+            { color: isActive ? palette.brand : palette.muted },
           ]}
         >
-          {String(index + 1).padStart(2, '0')}
+          {index + 1}
         </Text>
       )}
 
-      <View
-        style={[
-          styles.artWrap,
-          { backgroundColor: palette.cardDeep, borderColor: palette.border },
-        ]}
-      >
+      <View style={[styles.artWrap, { backgroundColor: palette.surface }]}>
         {track.thumbnail ? (
           <Image source={{ uri: track.thumbnail }} style={styles.art} />
         ) : (
-          <Disc3 size={18} color={palette.muted} />
+          <Disc3 size={20} color={palette.muted} />
         )}
-        {isLoading ? (
+        {isLoading && (
           <View style={styles.artOverlay}>
             <ActivityIndicator size="small" color={palette.brand} />
           </View>
-        ) : isActive ? (
-          <View style={styles.artOverlay}>
-            <View style={[styles.liveDot, { backgroundColor: palette.brand }]} />
-          </View>
-        ) : null}
+        )}
       </View>
 
       <View style={styles.meta}>
@@ -85,20 +74,19 @@ export function TrackRow({
           numberOfLines={1}
           style={[
             styles.title,
-            { color: isActive ? palette.brandText : palette.fg },
+            { color: isActive ? palette.brand : palette.fg },
           ]}
         >
           {track.title}
         </Text>
-        <Text numberOfLines={1} style={[styles.artist, { color: palette.muted }]}>
+        <Text
+          numberOfLines={1}
+          style={[styles.artist, { color: palette.muted }]}
+        >
           {track.artist}
-          {track.album ? ` · ${track.album}` : ''}
+          {track.album ? ` · ${track.album}` : ""}
         </Text>
       </View>
-
-      <Text style={[styles.duration, { color: palette.muted }]}>
-        {track.durationText}
-      </Text>
 
       <View style={styles.actions}>
         {onQueue && (
@@ -107,13 +95,13 @@ export function TrackRow({
               e.stopPropagation();
               onQueue();
             }}
-            hitSlop={8}
-            style={[
+            hitSlop={10}
+            style={({ pressed }) => [
               styles.iconBtn,
-              { borderColor: palette.border, backgroundColor: palette.cardDeep },
+              pressed && { opacity: 0.6 },
             ]}
           >
-            <ListPlus size={14} color={palette.muted} />
+            <ListPlus size={19} color={palette.muted} />
           </Pressable>
         )}
         {onSavePlaylist && (
@@ -122,17 +110,14 @@ export function TrackRow({
               e.stopPropagation();
               onSavePlaylist();
             }}
-            hitSlop={8}
-            style={[
+            hitSlop={10}
+            style={({ pressed }) => [
               styles.iconBtn,
-              { borderColor: palette.border, backgroundColor: palette.cardDeep },
+              pressed && { opacity: 0.6 },
             ]}
           >
-            <Plus size={14} color={palette.muted} />
+            <PlusCircle size={19} color={palette.muted} />
           </Pressable>
-        )}
-        {!onQueue && !onSavePlaylist && (
-          <Play size={14} color={isActive ? palette.brandText : palette.muted} />
         )}
       </View>
     </Pressable>
@@ -141,72 +126,60 @@ export function TrackRow({
 
 const styles = StyleSheet.create({
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    gap: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: RADII.xs,
+    gap: 12,
   },
   indexText: {
     width: 22,
-    fontFamily: FONTS.mono,
-    fontSize: 11,
-    textAlign: 'center',
+    fontFamily: FONTS.sansMedium,
+    fontSize: 14,
+    textAlign: "center",
+    fontVariant: ["tabular-nums"],
   },
   artWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 48,
+    height: 48,
+    borderRadius: RADII.xs,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
   },
   art: {
-    width: '100%',
-    height: '100%',
+    width: "100%",
+    height: "100%",
   },
   artOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(12,12,11,0.48)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  liveDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 99,
+    backgroundColor: "rgba(0,0,0,0.52)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   meta: {
     flex: 1,
     gap: 2,
   },
   title: {
-    fontFamily: FONTS.sansSemiBold,
-    fontSize: 14,
-    letterSpacing: -0.2,
+    fontFamily: FONTS.sansMedium,
+    fontSize: 15,
+    letterSpacing: -0.1,
   },
   artist: {
     fontFamily: FONTS.sans,
-    fontSize: 12,
-  },
-  duration: {
-    fontFamily: FONTS.mono,
-    fontSize: 10.5,
+    fontSize: 13,
   },
   actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingRight: 2,
   },
   iconBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: 4,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

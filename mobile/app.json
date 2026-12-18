@@ -7,23 +7,25 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#0c0c0b",
+    "backgroundColor": "#121212",
     "splash": {
-      "backgroundColor": "#0c0c0b",
+      "backgroundColor": "#121212",
       "resizeMode": "contain"
     },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.husnizayn.zmusic",
       "infoPlist": {
-        "UIBackgroundModes": ["audio"]
+        "UIBackgroundModes": [
+          "audio"
+        ]
       }
     },
     "android": {
       "package": "com.husnizayn.zmusic",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#0c0c0b",
+        "backgroundColor": "#121212",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -43,9 +45,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0c0c0b",
+          "backgroundColor": "#121212",
           "dark": {
-            "backgroundColor": "#0c0c0b"
+            "backgroundColor": "#121212"
           }
         }
       ]

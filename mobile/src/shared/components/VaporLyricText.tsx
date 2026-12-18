@@ -1,13 +1,13 @@
-import React, { useEffect } from 'react';
-import { StyleSheet, View, type TextStyle } from 'react-native';
+import React, { useEffect } from "react";
+import { StyleSheet, View, type TextStyle } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
   withTiming,
-} from 'react-native-reanimated';
-import { FONTS } from '@/core/theme/tokens';
+} from "react-native-reanimated";
+import { FONTS } from "@/core/theme/tokens";
 
 interface VaporWordProps {
   word: string;
@@ -27,7 +27,7 @@ function VaporWord({ word, index, style, staggerMs }: VaporWordProps) {
       withTiming(1, {
         duration: 420,
         easing: Easing.out(Easing.cubic),
-      })
+      }),
     );
   }, [word, index, staggerMs, progress]);
 
@@ -45,7 +45,7 @@ function VaporWord({ word, index, style, staggerMs }: VaporWordProps) {
 
   return (
     <Animated.Text style={[styles.word, style, animatedStyle]}>
-      {word}{' '}
+      {word}{" "}
     </Animated.Text>
   );
 }
@@ -56,7 +56,7 @@ interface VaporLyricTextProps {
   color: string;
   fontSize?: number;
   staggerMs?: number;
-  align?: 'left' | 'center';
+  align?: "left" | "center";
 }
 
 export function VaporLyricText({
@@ -65,17 +65,12 @@ export function VaporLyricText({
   color,
   fontSize = 26,
   staggerMs = 42,
-  align = 'left',
+  align = "left",
 }: VaporLyricTextProps) {
   const words = text.split(/\s+/).filter(Boolean);
 
   return (
-    <View
-      style={[
-        styles.container,
-        align === 'center' && styles.centered,
-      ]}
-    >
+    <View style={[styles.container, align === "center" && styles.centered]}>
       {words.map((word, idx) => (
         <VaporWord
           key={`${textKey}-${idx}`}
@@ -95,12 +90,12 @@ export function VaporLyricText({
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "baseline",
   },
   centered: {
-    justifyContent: 'center',
+    justifyContent: "center",
   },
   word: {
     fontFamily: FONTS.sansSemiBold,

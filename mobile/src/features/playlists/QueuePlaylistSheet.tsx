@@ -20,7 +20,6 @@ import {
   ChevronDown,
   ChevronUp,
   Globe,
-  ListMusic,
   Lock,
   Play,
   Plus,
@@ -116,15 +115,13 @@ export function QueuePlaylistSheet({
         {
           height: SHEET_OPEN_HEIGHT,
           backgroundColor: palette.card,
-          borderColor: palette.border,
           paddingBottom: Math.max(insets.bottom, 16),
         },
       ]}
     >
-      {/* Drag Handle */}
       <GestureDetector gesture={dragGesture}>
         <View style={styles.handleArea}>
-          <View style={[styles.handleBar, { backgroundColor: palette.muted }]} />
+          <View style={[styles.handleBar, { backgroundColor: palette.subtle }]} />
           <View style={styles.sheetHeader}>
             <View style={styles.tabGroup}>
               <Pressable
@@ -132,15 +129,15 @@ export function QueuePlaylistSheet({
                 style={[
                   styles.tabBtn,
                   {
-                    backgroundColor: tab === 'queue' ? palette.fg : palette.cardDeep,
-                    borderColor: palette.border,
+                    backgroundColor:
+                      tab === 'queue' ? palette.brand : palette.surfaceElevated,
                   },
                 ]}
               >
                 <Text
                   style={[
                     styles.tabText,
-                    { color: tab === 'queue' ? palette.bg : palette.muted },
+                    { color: tab === 'queue' ? palette.onBrand : palette.fg },
                   ]}
                 >
                   {t.player.nextToPlay} ({queue.length})
@@ -152,19 +149,15 @@ export function QueuePlaylistSheet({
                 style={[
                   styles.tabBtn,
                   {
-                    backgroundColor: tab === 'playlists' ? palette.fg : palette.cardDeep,
-                    borderColor: palette.border,
+                    backgroundColor:
+                      tab === 'playlists' ? palette.brand : palette.surfaceElevated,
                   },
                 ]}
               >
-                <ListMusic
-                  size={12}
-                  color={tab === 'playlists' ? palette.bg : palette.muted}
-                />
                 <Text
                   style={[
                     styles.tabText,
-                    { color: tab === 'playlists' ? palette.bg : palette.muted },
+                    { color: tab === 'playlists' ? palette.onBrand : palette.fg },
                   ]}
                 >
                   {t.player.playlists} ({playlists.length})
@@ -172,14 +165,8 @@ export function QueuePlaylistSheet({
               </Pressable>
             </View>
 
-            <Pressable
-              onPress={onClose}
-              style={[
-                styles.closeBtn,
-                { borderColor: palette.border, backgroundColor: palette.cardDeep },
-              ]}
-            >
-              <X size={15} color={palette.fg} />
+            <Pressable onPress={onClose} hitSlop={10} style={styles.closeBtn}>
+              <X size={20} color={palette.muted} />
             </Pressable>
           </View>
         </View>
@@ -192,11 +179,11 @@ export function QueuePlaylistSheet({
         {tab === 'queue' ? (
           <View style={styles.section}>
             <View style={styles.rowBetween}>
-              <Text style={[styles.eyebrow, { color: palette.brandText }]}>
+              <Text style={[styles.sectionHeading, { color: palette.fg }]}>
                 {t.player.nextToPlay}
               </Text>
               {queue.length > 0 && (
-                <Pressable onPress={clearQueue}>
+                <Pressable onPress={clearQueue} hitSlop={8}>
                   <Text style={[styles.clearText, { color: palette.muted }]}>
                     {t.player.clear}
                   </Text>
@@ -205,12 +192,7 @@ export function QueuePlaylistSheet({
             </View>
 
             {queue.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyBox,
-                  { backgroundColor: palette.cardDeep, borderColor: palette.border },
-                ]}
-              >
+              <View style={[styles.emptyBox, { backgroundColor: palette.cardDeep }]}>
                 <Text style={[styles.emptyTitle, { color: palette.fg }]}>
                   {t.player.emptyQueue}
                 </Text>
@@ -224,7 +206,6 @@ export function QueuePlaylistSheet({
                   <View style={{ flex: 1 }}>
                     <TrackRow
                       track={track}
-                      index={idx}
                       palette={palette}
                       isActive={activeTrack?.id === track.id}
                       isLoading={loadingTrackId === track.id}
@@ -238,25 +219,25 @@ export function QueuePlaylistSheet({
                     <Pressable
                       onPress={() => moveQueueItem(idx, idx - 1)}
                       disabled={idx === 0}
-                      style={[styles.miniCtrl, { opacity: idx === 0 ? 0.3 : 1 }]}
+                      style={[styles.miniCtrl, { opacity: idx === 0 ? 0.28 : 1 }]}
                     >
-                      <ChevronUp size={14} color={palette.muted} />
+                      <ChevronUp size={15} color={palette.muted} />
                     </Pressable>
                     <Pressable
                       onPress={() => moveQueueItem(idx, idx + 1)}
                       disabled={idx === queue.length - 1}
                       style={[
                         styles.miniCtrl,
-                        { opacity: idx === queue.length - 1 ? 0.3 : 1 },
+                        { opacity: idx === queue.length - 1 ? 0.28 : 1 },
                       ]}
                     >
-                      <ChevronDown size={14} color={palette.muted} />
+                      <ChevronDown size={15} color={palette.muted} />
                     </Pressable>
                     <Pressable
                       onPress={() => removeFromQueue(idx)}
                       style={styles.miniCtrl}
                     >
-                      <Trash2 size={13} color={palette.danger} />
+                      <Trash2 size={14} color={palette.danger} />
                     </Pressable>
                   </View>
                 </View>
@@ -266,17 +247,17 @@ export function QueuePlaylistSheet({
         ) : (
           <View style={styles.section}>
             <View style={styles.rowBetween}>
-              <Text style={[styles.eyebrow, { color: palette.brandText }]}>
+              <Text style={[styles.sectionHeading, { color: palette.fg }]}>
                 {t.player.playlists}
               </Text>
               <Pressable
                 onPress={() => setCreating((v) => !v)}
                 style={[
                   styles.newPlBtn,
-                  { borderColor: palette.border, backgroundColor: palette.cardDeep },
+                  { backgroundColor: palette.surfaceElevated },
                 ]}
               >
-                <Plus size={12} color={palette.fg} />
+                <Plus size={14} color={palette.fg} />
                 <Text style={[styles.tabText, { color: palette.fg }]}>
                   {t.player.newPlaylist}
                 </Text>
@@ -284,12 +265,7 @@ export function QueuePlaylistSheet({
             </View>
 
             {creating && (
-              <View
-                style={[
-                  styles.createBox,
-                  { backgroundColor: palette.cardDeep, borderColor: palette.border },
-                ]}
-              >
+              <View style={[styles.createBox, { backgroundColor: palette.cardDeep }]}>
                 <TextInput
                   value={newName}
                   onChangeText={setNewName}
@@ -297,18 +273,14 @@ export function QueuePlaylistSheet({
                   placeholderTextColor={palette.muted}
                   style={[
                     styles.input,
-                    {
-                      backgroundColor: palette.card,
-                      borderColor: palette.border,
-                      color: palette.fg,
-                    },
+                    { backgroundColor: palette.surface, color: palette.fg },
                   ]}
                 />
                 <Pressable
                   onPress={handleCreate}
-                  style={[styles.saveBtn, { backgroundColor: palette.fg }]}
+                  style={[styles.saveBtn, { backgroundColor: palette.brand }]}
                 >
-                  <Text style={[styles.tabText, { color: palette.bg }]}>
+                  <Text style={[styles.tabText, { color: palette.onBrand }]}>
                     {t.player.create}
                   </Text>
                 </Pressable>
@@ -318,58 +290,55 @@ export function QueuePlaylistSheet({
             {playlists.map((pl) => (
               <View
                 key={pl.id}
-                style={[
-                  styles.plCard,
-                  { backgroundColor: palette.cardDeep, borderColor: palette.border },
-                ]}
+                style={[styles.plRow, { borderBottomColor: palette.border }]}
               >
-                <View style={styles.rowBetween}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={[styles.plTitle, { color: palette.fg }]}>
-                      {pl.name}
-                    </Text>
-                    <View style={styles.plMetaRow}>
-                      {pl.visibility === 'public' ? (
-                        <Globe size={11} color={palette.brandText} />
-                      ) : (
-                        <Lock size={11} color={palette.muted} />
-                      )}
-                      <Text style={[styles.plMeta, { color: palette.muted }]}>
-                        {pl.items.length} {t.discovery.tracksCount}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.plBtnGroup}>
-                    {activeTrack && (
-                      <Pressable
-                        onPress={() => addTrackToPlaylist(pl.id, activeTrack)}
-                        style={[
-                          styles.newPlBtn,
-                          { borderColor: palette.border, backgroundColor: palette.card },
-                        ]}
-                      >
-                        <Plus size={12} color={palette.brandText} />
-                      </Pressable>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.plTitle, { color: palette.fg }]}>
+                    {pl.name}
+                  </Text>
+                  <View style={styles.plMetaRow}>
+                    {pl.visibility === 'public' ? (
+                      <Globe size={11} color={palette.muted} />
+                    ) : (
+                      <Lock size={11} color={palette.muted} />
                     )}
+                    <Text style={[styles.plMeta, { color: palette.muted }]}>
+                      {pl.items.length} {t.discovery.tracksCount}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.plBtnGroup}>
+                  {activeTrack && (
                     <Pressable
-                      onPress={() => {
-                        if (pl.items.length > 0) {
-                          void playTracksList(pl.items, 0);
-                          onClose();
-                        }
-                      }}
+                      onPress={() => addTrackToPlaylist(pl.id, activeTrack)}
+                      hitSlop={8}
                       style={[
-                        styles.newPlBtn,
-                        { backgroundColor: palette.fg, borderColor: palette.fg },
+                        styles.iconCircle,
+                        { backgroundColor: palette.surfaceElevated },
                       ]}
                     >
-                      <Play size={11} color={palette.bg} fill={palette.bg} />
-                      <Text style={[styles.tabText, { color: palette.bg }]}>
-                        {t.discovery.playAll}
-                      </Text>
+                      <Plus size={15} color={palette.brand} />
                     </Pressable>
-                  </View>
+                  )}
+                  <Pressable
+                    onPress={() => {
+                      if (pl.items.length > 0) {
+                        void playTracksList(pl.items, 0);
+                        onClose();
+                      }
+                    }}
+                    style={[
+                      styles.iconCircle,
+                      { backgroundColor: palette.brand },
+                    ]}
+                  >
+                    <Play
+                      size={13}
+                      color={palette.onBrand}
+                      fill={palette.onBrand}
+                    />
+                  </Pressable>
                 </View>
               </View>
             ))}
@@ -386,25 +355,21 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
+    borderTopLeftRadius: RADII.xl,
+    borderTopRightRadius: RADII.xl,
     overflow: 'hidden',
   },
   handleArea: {
     paddingTop: 10,
     paddingHorizontal: 16,
-    paddingBottom: 12,
-    gap: 12,
+    paddingBottom: 14,
+    gap: 14,
   },
   handleBar: {
-    width: 40,
+    width: 38,
     height: 4,
-    borderRadius: 99,
+    borderRadius: 2,
     alignSelf: 'center',
-    opacity: 0.45,
   },
   sheetHeader: {
     flexDirection: 'row',
@@ -412,29 +377,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
   },
-  tabGroup: { flexDirection: 'row', gap: 6, flex: 1 },
+  tabGroup: { flexDirection: 'row', gap: 8, flex: 1 },
   tabBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: RADII.pill,
-    borderWidth: 1,
   },
   tabText: {
-    fontFamily: FONTS.monoMedium,
-    fontSize: 10.5,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 12.5,
   },
   closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: 4,
   },
   scrollContent: {
     paddingHorizontal: 16,
@@ -447,79 +401,82 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  eyebrow: {
-    fontFamily: FONTS.monoMedium,
-    fontSize: 10.5,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
+  sectionHeading: {
+    fontFamily: FONTS.sansBold,
+    fontSize: 17,
+    letterSpacing: -0.3,
   },
   clearText: {
-    fontFamily: FONTS.mono,
-    fontSize: 11,
-    textDecorationLine: 'underline',
+    fontFamily: FONTS.sansSemiBold,
+    fontSize: 13,
   },
   emptyBox: {
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    padding: 20,
+    borderRadius: RADII.md,
+    padding: 22,
     gap: 6,
     alignItems: 'center',
   },
-  emptyTitle: { fontFamily: FONTS.sansSemiBold, fontSize: 14 },
+  emptyTitle: { fontFamily: FONTS.sansSemiBold, fontSize: 14.5 },
   emptyHint: {
     fontFamily: FONTS.sans,
-    fontSize: 12.5,
+    fontSize: 13,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
   },
   queueRowWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
   },
   queueControls: {
-    flexDirection: 'column',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   miniCtrl: {
-    padding: 4,
+    padding: 5,
   },
   newPlBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 11,
+    paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: RADII.pill,
-    borderWidth: 1,
   },
   createBox: {
-    borderRadius: RADII.lg,
-    borderWidth: 1,
+    borderRadius: RADII.md,
     padding: 12,
     gap: 10,
   },
   input: {
-    borderRadius: RADII.md,
-    borderWidth: 1,
+    borderRadius: RADII.xs,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontFamily: FONTS.sans,
-    fontSize: 13.5,
+    fontSize: 14,
   },
   saveBtn: {
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 11,
     borderRadius: RADII.pill,
   },
-  plCard: {
-    borderRadius: RADII.lg,
-    borderWidth: 1,
-    padding: 14,
+  plRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  plTitle: { fontFamily: FONTS.sansSemiBold, fontSize: 14.5 },
+  plTitle: { fontFamily: FONTS.sansSemiBold, fontSize: 15 },
   plMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  plMeta: { fontFamily: FONTS.mono, fontSize: 11 },
-  plBtnGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  plMeta: { fontFamily: FONTS.sans, fontSize: 12.5 },
+  plBtnGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  iconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

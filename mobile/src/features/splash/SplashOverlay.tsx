@@ -6,11 +6,10 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { DARK_PALETTE, FONTS } from '@/core/theme/tokens';
+import { Disc3 } from 'lucide-react-native';
+import { DARK_PALETTE, FONTS, RADII } from '@/core/theme/tokens';
 
 interface SplashOverlayProps {
   ready: boolean;
@@ -20,29 +19,26 @@ interface SplashOverlayProps {
 export function SplashOverlay({ ready, onFinish }: SplashOverlayProps) {
   const containerOpacity = useSharedValue(1);
   const logoOpacity = useSharedValue(0);
-  const logoTranslateY = useSharedValue(12);
-  const dotScale = useSharedValue(1);
+  const logoScale = useSharedValue(0.92);
 
   useEffect(() => {
-    logoOpacity.value = withTiming(1, { duration: 480, easing: Easing.out(Easing.cubic) });
-    logoTranslateY.value = withTiming(0, { duration: 480, easing: Easing.out(Easing.cubic) });
-    dotScale.value = withRepeat(
-      withSequence(
-        withTiming(1.32, { duration: 680, easing: Easing.inOut(Easing.ease) }),
-        withTiming(1, { duration: 680, easing: Easing.inOut(Easing.ease) })
-      ),
-      -1,
-      true
-    );
-  }, [logoOpacity, logoTranslateY, dotScale]);
+    logoOpacity.value = withTiming(1, {
+      duration: 380,
+      easing: Easing.out(Easing.cubic),
+    });
+    logoScale.value = withTiming(1, {
+      duration: 420,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [logoOpacity, logoScale]);
 
   useEffect(() => {
     if (!ready) return;
     containerOpacity.value = withDelay(
-      900,
+      650,
       withTiming(
         0,
-        { duration: 380, easing: Easing.out(Easing.cubic) },
+        { duration: 320, easing: Easing.out(Easing.cubic) },
         (finished) => {
           if (finished) runOnJS(onFinish)();
         }
@@ -56,29 +52,17 @@ export function SplashOverlay({ ready, onFinish }: SplashOverlayProps) {
 
   const brandStyle = useAnimatedStyle(() => ({
     opacity: logoOpacity.value,
-    transform: [{ translateY: logoTranslateY.value }],
-  }));
-
-  const dotStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: dotScale.value }],
+    transform: [{ scale: logoScale.value }],
   }));
 
   return (
     <Animated.View style={[styles.container, rootStyle]} pointerEvents="auto">
-      <View style={styles.ruleTop} />
       <Animated.View style={[styles.center, brandStyle]}>
-        <View style={styles.wordmarkRow}>
-          <Animated.View style={[styles.dot, dotStyle]} />
-          <Text style={styles.wordmark}>Z Music</Text>
+        <View style={styles.emblem}>
+          <Disc3 size={42} color={DARK_PALETTE.onBrand} strokeWidth={2.4} />
         </View>
-        <Text style={styles.eyebrow}>STUDIO LISTENING ROOM</Text>
-        <Text style={styles.quote}>
-          setiap lagu punya kalimat yang tinggal lebih lama.
-        </Text>
+        <Text style={styles.wordmark}>Z Music</Text>
       </Animated.View>
-      <View style={styles.footer}>
-        <Text style={styles.version}>MOBILE · V1.0</Text>
-      </View>
     </Animated.View>
   );
 }
@@ -88,59 +72,25 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     backgroundColor: DARK_PALETTE.bg,
     zIndex: 999,
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 56,
-    paddingHorizontal: 28,
-  },
-  ruleTop: {
-    width: 36,
-    height: 1,
-    backgroundColor: DARK_PALETTE.border,
   },
   center: {
     alignItems: 'center',
-    gap: 14,
+    gap: 16,
   },
-  wordmarkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  dot: {
-    width: 12,
-    height: 12,
-    borderRadius: 99,
+  emblem: {
+    width: 76,
+    height: 76,
+    borderRadius: RADII.pill,
     backgroundColor: DARK_PALETTE.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   wordmark: {
     fontFamily: FONTS.sansBold,
-    fontSize: 34,
-    letterSpacing: -1.2,
+    fontSize: 28,
+    letterSpacing: -0.8,
     color: DARK_PALETTE.fg,
-  },
-  eyebrow: {
-    fontFamily: FONTS.mono,
-    fontSize: 11,
-    letterSpacing: 2.2,
-    color: DARK_PALETTE.brandText,
-  },
-  quote: {
-    fontFamily: FONTS.sans,
-    fontSize: 13.5,
-    color: DARK_PALETTE.muted,
-    textAlign: 'center',
-    maxWidth: 260,
-    lineHeight: 20,
-    marginTop: 6,
-  },
-  footer: {
-    alignItems: 'center',
-  },
-  version: {
-    fontFamily: FONTS.mono,
-    fontSize: 10,
-    letterSpacing: 1.6,
-    color: DARK_PALETTE.muted,
   },
 });

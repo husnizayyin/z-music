@@ -1,14 +1,15 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Tabs } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Disc3, Search, User } from 'lucide-react-native';
+import { Home, Library, Search } from 'lucide-react-native';
 import { useSettingsStore } from '@/core/stores/useSettingsStore';
-import { getPalette, FONTS, RADII } from '@/core/theme/tokens';
+import { getPalette, FONTS } from '@/core/theme/tokens';
 import { TRANSLATIONS } from '@/core/i18n/translations';
 import { MiniPlayerBar } from '@/shared/components/MiniPlayerBar';
 
-interface StudioTabBarProps {
+interface SpotifyTabBarProps {
   state: {
     index: number;
     routes: Array<{ key: string; name: string }>;
@@ -19,7 +20,7 @@ interface StudioTabBarProps {
   };
 }
 
-function StudioTabBar({ state, navigateToTab, navigation }: StudioTabBarProps) {
+function SpotifyTabBar({ state, navigateToTab, navigation }: SpotifyTabBarProps) {
   const insets = useSafeAreaInsets();
   const theme = useSettingsStore((s) => s.theme);
   const lang = useSettingsStore((s) => s.lang);
@@ -27,68 +28,71 @@ function StudioTabBar({ state, navigateToTab, navigation }: StudioTabBarProps) {
   const t = TRANSLATIONS[lang];
 
   const items = [
-    { name: 'index', label: t.tabs.home, Icon: Disc3 },
+    { name: 'index', label: t.tabs.home, Icon: Home },
     { name: 'search', label: t.tabs.search, Icon: Search },
-    { name: 'profile', label: t.tabs.profile, Icon: User },
+    { name: 'profile', label: t.tabs.profile, Icon: Library },
   ];
 
-  return (
-    <View
-      style={[
-        styles.wrapper,
-        {
-          paddingBottom: Math.max(insets.bottom, 10),
-          backgroundColor: 'transparent',
-        },
-      ]}
-      pointerEvents="box-none"
-    >
-      <MiniPlayerBar palette={palette} />
-      <View
-        style={[
-          styles.pill,
-          {
-            backgroundColor: palette.glass,
-            borderColor: palette.border,
-          },
-        ]}
-      >
-        {state.routes.map((route, idx) => {
-          const item = items.find((i) => i.name === route.name) ?? items[0];
-          const focused = state.index === idx;
-          const Icon = item.Icon;
+  const gradientColors: [string, string, string] =
+    theme === 'dark'
+      ? ['rgba(18,18,18,0)', 'rgba(18,18,18,0.92)', '#121212']
+      : ['rgba(255,255,255,0)', 'rgba(255,255,255,0.94)', '#FFFFFF'];
 
-          return (
-            <Pressable
-              key={route.key}
-              onPress={() => {
-                if (!focused) {
-                  if (navigateToTab) navigateToTab(route.key);
-                  else navigation?.navigate(route.name);
-                }
-              }}
-              style={[
-                styles.tabBtn,
-                focused && { backgroundColor: palette.surface },
-              ]}
-            >
-              <Icon
-                size={16}
-                color={focused ? palette.brandText : palette.muted}
-                strokeWidth={focused ? 2.2 : 1.8}
-              />
-              <Text
-                style={[
-                  styles.tabLabel,
-                  { color: focused ? palette.fg : palette.muted },
+  return (
+    <View style={styles.wrapper} pointerEvents="box-none">
+      <LinearGradient
+        colors={gradientColors}
+        locations={[0, 0.36, 0.78]}
+        style={[
+          styles.gradientBackdrop,
+          { paddingBottom: Math.max(insets.bottom, 8) },
+        ]}
+        pointerEvents="box-none"
+      >
+        <MiniPlayerBar palette={palette} />
+
+        <View style={styles.bar}>
+          {state.routes.map((route, idx) => {
+            const item = items.find((i) => i.name === route.name) ?? items[0];
+            const focused = state.index === idx;
+            const Icon = item.Icon;
+
+            return (
+              <Pressable
+                key={route.key}
+                onPress={() => {
+                  if (!focused) {
+                    if (navigateToTab) navigateToTab(route.key);
+                    else navigation?.navigate(route.name);
+                  }
+                }}
+                style={({ pressed }) => [
+                  styles.tabBtn,
+                  pressed && { opacity: 0.72 },
                 ]}
               >
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+                <Icon
+                  size={23}
+                  color={focused ? palette.fg : palette.muted}
+                  strokeWidth={focused ? 2.4 : 1.8}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.tabLabel,
+                    {
+                      color: focused ? palette.fg : palette.muted,
+                      fontFamily: focused ? FONTS.sansSemiBold : FONTS.sansMedium,
+                    },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </LinearGradient>
     </View>
   );
 }
@@ -99,7 +103,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs
-      tabBar={(props) => <StudioTabBar {...props} />}
+      tabBar={(props) => <SpotifyTabBar {...props} />}
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: palette.bg },
@@ -119,29 +123,26 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
-  pill: {
-    marginHorizontal: 18,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    padding: 5,
+  gradientBackdrop: {
+    paddingTop: 18,
+  },
+  bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 4,
+    justifyContent: 'space-around',
+    paddingTop: 6,
+    paddingBottom: 2,
+    paddingHorizontal: 8,
   },
   tabBtn: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
-    paddingVertical: 10,
-    borderRadius: RADII.pill,
+    gap: 4,
+    paddingVertical: 4,
   },
   tabLabel: {
-    fontFamily: FONTS.monoMedium,
-    fontSize: 11,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
+    fontSize: 10.5,
+    letterSpacing: 0.1,
   },
 });
